@@ -103,6 +103,18 @@ export const PANEL_CSS = `
   .more .steps { font-size: 14px; margin-bottom: 10px; list-style: none; }
   .move { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .move select { flex: 1; min-width: 0; max-width: 100%; }
 
+  /* Кадр: снимок целиком, лишнее притушено, рамку можно таскать. */
+  .crop { grid-column: 1 / -1; position: relative; padding: 4px 24px 16px; }
+  .c-stage { position: relative; overflow: hidden; margin: 0 auto; max-width: 100%; background: var(--paper); border-radius: 2px; }
+  .c-stage canvas { display: block; width: 100%; height: 100%; }
+  .c-frame { position: absolute; cursor: grab; touch-action: none; box-shadow: 0 0 0 900px #1c0f0ab8, inset 0 0 0 2.5px #fff; } .c-frame:active { cursor: grabbing; }
+  .c-frame:focus-visible { outline: 3px solid var(--ink); outline-offset: -6px; }
+  .c-says { font-size: 14px; margin: 8px 0 10px; }
+  .c-slider { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 10px; font-size: 14px; margin-bottom: 6px; } .c-slider b { grid-column: 1 / -1; font-weight: 600; }
+  input[type=range] { appearance: none; -webkit-appearance: none; width: 100%; height: 32px; margin: 0; background: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--paper); box-shadow: inset 0 1.5px 0 var(--edge), inset 0 0 0 1px var(--edge); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 26px; margin-top: -10px; border-radius: 3px; background: var(--ink); }
+
   .rest { padding-top: 0; } .say { font-size: 14.5px; margin-bottom: 10px; } .warn { background: var(--paper); padding: 8px 10px; }
   .pages { list-style: none; margin: 0 0 12px; padding: 3px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 372px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) var(--sheet); }
   .tile { background: var(--paper); border-radius: 2px; padding: 8px 6px 4px; display: flex; flex-direction: column; align-items: center; min-width: 0; cursor: grab; }

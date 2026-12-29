@@ -5,6 +5,10 @@ export type Kind = 'jpg' | 'png' | 'pdf';
 export interface Rule {
   kinds: Kind[];
   maxBytes: number;
+  /** Ширина к высоте, от и до. */
+  ratio?: [number, number] | undefined;
+  /** Точный размер в пикселях. */
+  size?: [number, number] | undefined;
 }
 
 export type Verdict = { ok: true; text: string } | { ok: false; text: string };
@@ -30,6 +34,16 @@ export async function judge(file: File, rule: Rule): Promise<Verdict> {
   }
   if (file.size > rule.maxBytes) {
     return { ok: false, text: `${file.name}: ${size(file.size)}, а можно до ${size(rule.maxBytes)}` };
+  }
+  if (rule.ratio || rule.size) {
+    const { width, height } = await createImageBitmap(file);
+    if (rule.size && (width !== rule.size[0] || height !== rule.size[1])) {
+      return { ok: false, text: `${file.name}: ${width}×${height}, а нужно ${rule.size.join('×')}` };
+    }
+    if (rule.ratio && (width / height < rule.ratio[0] - 0.005 || width / height > rule.ratio[1] + 0.005)) {
+      return { ok: false, text: `${file.name}: ${width}×${height}, пропорции не те` };
+    }
+    return { ok: true, text: `Принято: ${file.name}, ${width}×${height}, ${size(file.size)}` };
   }
   return { ok: true, text: `Принято: ${file.name}, ${size(file.size)}` };
 }

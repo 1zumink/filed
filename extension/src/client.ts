@@ -1,4 +1,5 @@
 import type { SetSummary, SetView } from '../../server/src/app';
+import type { Crop } from '../../server/src/core/frame';
 import { CHUNK, fromBase64, toBase64, type Reply, type Request } from './messages';
 import type { FileField } from './fields';
 
@@ -65,6 +66,7 @@ export const api = {
   join: (id: string, fieldKey: string, pages: { id: string; page: number }[], allowUnsign: boolean) => post(`/api/sets/${id}/join`, { fieldKey, pages, allowUnsign }),
   separate: (id: string, fieldKey: string) => post(`/api/sets/${id}/separate`, { fieldKey }),
   split: (documentId: string) => post(`/api/documents/${documentId}/split`),
+  crop: (documentId: string, crop: Crop | null) => post(`/api/documents/${documentId}/crop`, { crop }),
   retry: (documentId: string, allowUnsign = false) => post(`/api/documents/${documentId}/retry`, { allowUnsign }),
   limit: (id: string, key: string, maxBytes: number | null) => post(`/api/sets/${id}/limit`, { key, maxBytes }),
   save: (id: string, name: string) => post(`/api/sets/${id}/save`, { name }),

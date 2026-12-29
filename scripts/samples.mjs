@@ -40,6 +40,19 @@ const portrait = `<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="2
   <circle cx="127" cy="172" r="5" fill="#222"/><circle cx="173" cy="172" r="5" fill="#222"/><path d="M130 210q20 14 40 0" stroke="#a35f4c" stroke-width="4" fill="none"/>
 </svg>`;
 
+const outdoors = `<svg xmlns="http://www.w3.org/2000/svg" width="3000" height="2000" viewBox="0 0 600 400">
+  <rect width="600" height="400" fill="#bcd3dd"/><circle cx="500" cy="80" r="34" fill="#f3e2a9"/>
+  <path d="M0 260l110-110 90 80 120-140 130 150 70-60 80 70v150H0z" fill="#8aa7a0"/><path d="M0 300q150-40 300 0t300-10v110H0z" fill="#6d8f6f"/>
+  <svg x="120" y="70" width="248" height="330" viewBox="0 0 300 400">${portrait.slice(portrait.indexOf('<path'), portrait.lastIndexOf('</svg>'))}</svg>
+</svg>`;
+
+/** Снимок с человеком сбоку: пример для кадра. */
+export async function makeWide(dir) {
+  await mkdir(dir, { recursive: true });
+  const noise = await sharp({ create: { width: 3000, height: 2000, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 10 }, background: '#808080' } }).png({ compressionLevel: 1 }).toBuffer();
+  await writeFile(`${dir}/фото широкое.jpg`, await sharp(Buffer.from(outdoors)).composite([{ input: noise, blend: 'soft-light' }]).removeAlpha().jpeg({ quality: 95 }).toBuffer());
+}
+
 /** Паспорт двумя снимками: пример для склейки. */
 export async function makePair(dir) {
   await mkdir(dir, { recursive: true });
@@ -51,6 +64,7 @@ export async function makePair(dir) {
 export async function makeSamples(dir) {
   await mkdir(dir, { recursive: true });
   await makePair(`${dir}/паспорт из двух картинок`);
+  await makeWide(dir);
   const noise = await sharp({ create: { width: 1500, height: 2000, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 8 }, background: '#808080' } }).png().toBuffer();
   const files = {
     'фото 3x4.png': sharp(Buffer.from(portrait)).composite([{ input: noise, blend: 'soft-light' }]).removeAlpha().png().toBuffer(),

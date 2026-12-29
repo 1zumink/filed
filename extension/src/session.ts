@@ -1,4 +1,5 @@
 // Состояние комплекта на странице. Ничего не знает о том, как оно нарисовано.
+import type { Crop } from '../../server/src/core/frame';
 import { api, ServerError, type DocumentView, type FieldView, type SetSummary, type SetView } from './client';
 import { findFields, type FileField } from './fields';
 import { insertFiles, type InsertResult } from './insert';
@@ -9,7 +10,7 @@ export type InsertMark = InsertResult & { stamp: string; reason?: string };
 
 /** Документы поля в том порядке, в каком они уйдут в форму. */
 export const docsOf = (set: SetView, field: FieldView): DocumentView[] => field.documentIds.flatMap((id) => set.documents.find((d) => d.id === id) ?? []);
-export const stampOf = (docs: DocumentView[]) => docs.filter((d) => d.job?.result).map((d) => `${d.id}:${d.job!.result!.size}`).join();
+export const stampOf = (docs: DocumentView[]) => docs.filter((d) => d.job?.result).map((d) => `${d.id}:${d.job!.result!.id}`).join();
 
 export interface State {
   fields: FileField[];
@@ -187,6 +188,8 @@ export class Session {
   split(documentId: string) { return this.guard(null, async () => this.show(await api.split(documentId))); }
   /** Единственный файл поля: остальные возвращаются к неразложенным. */
   move(documentId: string, fieldKey: string | null) { return this.guard(null, async () => this.show(await api.move(documentId, fieldKey))); }
+  /** Кадр под требование поля. null: вернуть тот, что выбрали сами. */
+  crop(documentId: string, crop: Crop | null) { return this.guard(null, async () => this.show(await api.crop(documentId, crop))); }
   retry(documentId: string, allowUnsign = false) { return this.guard(null, async () => this.show(await api.retry(documentId, allowUnsign))); }
   remove(documentId: string) { return this.guard(null, async () => this.show(await api.removeDocument(documentId))); }
   limit(key: string, maxBytes: number | null) { return this.guard(null, async () => this.show(await api.limit(this.state.set!.id, key, maxBytes))); }

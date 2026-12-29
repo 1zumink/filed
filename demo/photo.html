@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Заозёрский университет: фото на пропуск</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <strong>Заозёрский университет</strong>
+    <nav><a href="index.html">Поступление</a> <a href="react.html">Форма на React</a> <a href="photo.html" aria-current="page">Фото на пропуск</a></nav>
+  </header>
+  <main>
+    <h1>Фото на пропуск</h1>
+    <p class="note">Университет вымышленный. Форма никуда ничего не отправляет.</p>
+    <p class="note">Для пробы возьми <code>demo/samples/фото широкое.jpg</code>: по пропорциям оно не подходит ни одному полю.</p>
+    <form id="application" novalidate>
+      <div class="field">
+        <label for="pass">Фотография на пропуск</label>
+        <p class="hint">JPG, соотношение сторон от 3:4 до 1:1, до 500 КБ</p>
+        <input id="pass" name="pass" type="file" accept=".jpg,.jpeg" data-kinds="jpg" data-max="500000" data-ratio="0.75-1">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="profile">Аватар для личного кабинета</label>
+        <p class="hint">JPG или PNG, ровно 600×800 px, до 300 КБ</p>
+        <input id="profile" name="profile" type="file" accept="image/jpeg,image/png" data-kinds="jpg,png" data-max="300000" data-size="600x800">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <button type="submit">Проверить заявление</button>
+    </form>
+    <section id="result" hidden aria-live="polite"><h2></h2><ul></ul></section>
+  </main>
+  <script type="module" src="plain.js"></script>
+</body>
+</html>

@@ -8,7 +8,7 @@ const cache = new Map<string, Promise<ImageBitmap | null>>();
 export type Pictured = Pick<DocumentView, 'id' | 'name' | 'kind' | 'pages' | 'job' | 'problem'>;
 
 export const sideOf = (doc: Pictured): Side => (doc.job?.result ? 'result' : 'original');
-export const versionOf = (doc: Pictured, of: Side) => `${doc.id}:${of}:${of === 'result' ? doc.job?.result?.size : ''}`;
+export const versionOf = (doc: Pictured, of: Side) => `${doc.id}:${of}:${of === 'result' ? doc.job?.result?.id : ''}`;
 
 export function bitmap(doc: Pictured, of: Side, page = 1): Promise<ImageBitmap | null> {
   if (!doc.kind) return Promise.resolve(null);

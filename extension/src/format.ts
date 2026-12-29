@@ -9,8 +9,10 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
 }
 
-export function rule(formats: string[] | null, maxBytes: number | null): string {
+/** frame: размер или пропорции словами. Если они уже есть в названии поля, второй раз не пишем. */
+export function rule(formats: string[] | null, maxBytes: number | null, frame: string | null = null, label = ''): string {
   const names = (formats ?? []).map((f) => f.toUpperCase());
   const kinds = names.length ? names.join(', ').replace(/, ([^,]+)$/, ' или $1') : formats ? 'незнакомый формат' : 'любой формат';
-  return maxBytes === null ? kinds : `${kinds}, до ${size(maxBytes)}`;
+  const shape = frame && !label.replace(/(?<=\d)\s?[xх*]\s?(?=\d)/giu, '×').includes(frame) && frame;
+  return [kinds, shape, maxBytes !== null && `до ${size(maxBytes)}`].filter(Boolean).join(', ');
 }

@@ -1,4 +1,5 @@
 import type { DocumentView, FieldView } from './client';
+import { CropEditor, croppable } from './crop';
 import { h, Part } from './dom';
 import { plural, rule, size } from './format';
 import { PageOrder, type PartView } from './pages';
@@ -54,6 +55,9 @@ export class Row {
   private readonly session: Session;
   private readonly rest = new Part(h('div', { className: 'more rest', hidden: true }));
   private readonly order = new PageOrder();
+  private readonly crop: CropEditor;
+  /** Чей кадр сейчас открыт. */
+  private cropping: string | null = null;
   private readonly pick: (fieldKey: string, replace: boolean) => void;
   private readonly repaint: () => void;
   private readonly view: (documentId: string) => void;
@@ -64,7 +68,8 @@ export class Row {
     this.view = view;
     this.repaint = repaint;
     this.sheet.append(h('div', { className: 'hole' }));
-    this.el.append(this.sheet, this.text.el, this.rest.el, this.more.el);
+    this.crop = new CropEditor((id, crop) => void session.crop(id, crop));
+    this.el.append(this.sheet, this.text.el, this.rest.el, this.crop.el, this.more.el);
     dropTarget(this.el, (id) => void session.place(id, this.field.key), (files) => void session.add(files, this.field.key));
   }
 
@@ -77,13 +82,16 @@ export class Row {
     this.el.dataset.status = field.ask ? 'ask' : docs.length > 1 ? (field.ready ? 'done' : docs.find((d) => d.job?.status !== 'done')?.job?.status ?? 'queued') : doc?.job?.status ?? 'empty';
     this.place(doc, animate);
     if (!doc) this.expanded = false;
-    this.text.update([field, doc, docs.length, broken, mark, started, this.expanded], () => this.lines(field, doc, docs, broken, mark, started));
+    const framed = field.ask ? undefined : docs.find((d) => d.id === this.cropping && croppable(field, d));
+    if (!framed && !docs.some((d) => d.id === this.cropping && d.job?.status !== 'failed')) this.cropping = null;
+    this.crop.update(framed ?? null, field);
+    this.text.update([field, doc, docs.length, broken, mark, started, this.expanded, this.cropping], () => this.lines(field, doc, docs, broken, mark, started));
 
     const parts: PartView[] = docs.length > 1 ? docs : doc?.parts ?? [];
     this.order.sync(parts, docs.length > 1 ? null : doc?.layout ?? null);
     const again = () => this.repaint();
     this.rest.el.hidden = docs.length < 2;
-    this.rest.update([field, docs, this.order.order], () => (field.ask ? this.question(field, docs, again) : docs.slice(1).map((d) => this.other(d))));
+    this.rest.update([field, docs, this.order.order, this.cropping], () => (field.ask ? this.question(field, docs, again) : docs.slice(1).map((d) => this.other(field, d))));
 
     this.more.el.hidden = !this.expanded;
     this.more.el.id = `more-${field.key}`;
@@ -126,7 +134,7 @@ export class Row {
   }
 
   /** Второй и следующие файлы поля, которые вставляются отдельно. */
-  private other(doc: DocumentView) {
+  private other(field: FieldView, doc: DocumentView) {
     const failed = doc.job?.status === 'failed' ? doc.job.problem : null;
     return h('div', { className: 'other', data: { other: doc.name } }, new Thumb(doc, this.view).el, h('div', {},
       h('b', {}, doc.name),
@@ -135,7 +143,14 @@ export class Row {
       h('div', { className: 'acts' },
         failed?.code === 'signed' && h('button', { className: 'link', textContent: 'Ужать без подписи', onclick: () => void this.session.retry(doc.id, true) }),
         failed && RETRY.has(failed.code) && h('button', { className: 'link', textContent: 'Повторить', onclick: () => void this.session.retry(doc.id) }),
+        this.cropLink(field, doc),
         h('button', { className: 'link', textContent: 'Убрать', data: { focus: `out-${doc.id}` }, onclick: () => void this.session.move(doc.id, null) }))));
+  }
+
+  private cropLink(field: FieldView, doc: DocumentView) {
+    const on = this.cropping === doc.id;
+    return croppable(field, doc) && h('button', { className: 'link', textContent: on ? 'Скрыть кадр' : 'Кадр', ariaExpanded: String(on), ariaLabel: `${on ? 'Скрыть кадр' : 'Подвинуть кадр'} файла ${doc.name}`,
+      data: { focus: `crop-${doc.id}`, act: 'crop' }, onclick: () => { this.cropping = on ? null : doc.id; this.repaint(); } });
   }
 
   // ---------- лист и дырка ----------
@@ -206,7 +221,7 @@ export class Row {
     const job = doc?.job;
     const failed = job?.status === 'failed' ? job.problem : null;
     const act = (text: string, onclick: () => void, focus: string) => h('button', { className: 'link', textContent: text, onclick, data: { focus: `${focus}-${f.key}` } });
-    const head = [h('h3', {}, f.label), h('p', { className: 'rule' }, rule(f.formats, f.maxBytes))];
+    const head = [h('h3', {}, f.label), h('p', { className: 'rule' }, rule(f.formats, f.maxBytes, f.frame?.text, f.label))];
     const ask = f.maxBytes === null && f.source === 'unknown' && this.askLimit(f);
 
     const lost = broken.length > 0 && h('p', { className: 'why', data: { broken: '' } }, `${broken.map((d) => `«${d.name}»`).join(', ')} не читается, остальные в порядке`);
@@ -232,6 +247,7 @@ export class Row {
         failed && RETRY.has(failed.code) && act('Повторить', () => void session.retry(doc.id), 'retry'),
         failed && act('Другой файл', () => this.pick(f.key, true), 'pick'),
         mark?.status === 'failed' && act('Скачать', () => void session.download(doc.id), 'save'),
+        this.cropLink(f, doc),
         h('button', { className: 'link', textContent: this.expanded ? 'Скрыть' : 'Подробнее', ariaExpanded: String(this.expanded), ariaLabel: `Подробнее о файле ${doc.name}`,
           onclick: () => { this.expanded = !this.expanded; this.repaint(); }, data: { focus: `more-${f.key}`, act: 'more' } }),
         !failed && act('Ещё файл', () => this.pick(f.key, false), 'pick')),
@@ -269,7 +285,7 @@ function stateOf(doc: DocumentView): string {
   const from = doc.parts ? `${doc.parts.length} ${plural(doc.parts.length, 'файл', 'файла', 'файлов')}, ${size(doc.size)}` : size(doc.size);
   if (job?.result) {
     if (job.outcome === 'as_is' && !doc.parts) return `${from}${pages}, уже подходит`;
-    return `${from} → ${size(job.result.size)}${job.result.kind === doc.kind && !doc.parts ? '' : `, ${job.result.kind.toUpperCase()}`}${pages}`;
+    return `${from} → ${size(job.result.size)}${job.result.kind === doc.kind && !doc.parts ? '' : `, ${job.result.kind.toUpperCase()}`}${pages}${job.result.cut ? `, обрезано ${Math.max(1, Math.round((1 - job.result.cut.width * job.result.cut.height) * 100))}%` : ''}`;
   }
   if (job?.status === 'queued') return job.problem ? `Пробую ещё раз, попытка ${job.attempts + 1}` : `${from}, ждёт очереди`;
   return job?.steps.at(-1) ?? `Ужимаю ${size(doc.size)}`;

@@ -4,14 +4,15 @@ import { join } from 'node:path';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { FinalError, RetryableError } from './core/errors.ts';
+import type { Crop, Frame } from './core/frame.ts';
 import type { Kind } from './core/kinds.ts';
 import { fit } from './process/fit.ts';
 
 interface JobRow {
   id: number; document_id: string; attempts: number; max_attempts: number;
-  formats: string | null; max_bytes: number | null; allow_unsign: number;
+  formats: string | null; max_bytes: number | null; allow_unsign: number; frame: string | null; crop: string | null;
 }
-interface SourceRow { path: string | null; kind: Kind; pages: number; signed: number; encrypted: number }
+interface SourceRow { path: string | null; kind: Kind; pages: number; signed: number; encrypted: number; width: number | null; height: number | null }
 
 export type Handler = typeof fit;
 
@@ -46,9 +47,10 @@ export class Queue {
     await Promise.allSettled(this.active);
   }
 
-  add(documentId: string, requirement: { formats: Kind[] | null; maxBytes: number | null }, allowUnsign = false) {
-    this.db.prepare(`INSERT INTO jobs (document_id, formats, max_bytes, allow_unsign, created_at) VALUES (?, ?, ?, ?, ?)`)
-      .run(documentId, requirement.formats && JSON.stringify(requirement.formats), requirement.maxBytes, Number(allowUnsign), Date.now());
+  add(documentId: string, requirement: { formats: Kind[] | null; maxBytes: number | null; frame?: Frame | null; crop?: Crop | null }, allowUnsign = false) {
+    this.db.prepare(`INSERT INTO jobs (document_id, formats, max_bytes, allow_unsign, created_at, frame, crop) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(documentId, requirement.formats && JSON.stringify(requirement.formats), requirement.maxBytes, Number(allowUnsign), Date.now(),
+        requirement.frame ? JSON.stringify(requirement.frame) : null, requirement.crop ? JSON.stringify(requirement.crop) : null);
   }
 
   kick() {
@@ -88,18 +90,19 @@ export class Queue {
     };
     let path: string | undefined;
     try {
-      const source = this.db.prepare('SELECT path, kind, pages, signed, encrypted FROM documents WHERE id = ?').get(job.document_id) as SourceRow | undefined;
+      const source = this.db.prepare('SELECT path, kind, pages, signed, encrypted, width, height FROM documents WHERE id = ?').get(job.document_id) as SourceRow | undefined;
       if (!source?.path) throw new FinalError('gone', 'Исходный файл уже удалён');
       const input = await readFile(source.path).catch(() => { throw new FinalError('gone', 'Исходный файл уже удалён'); });
       const result = await this.handler(input, {
         kind: source.kind, pages: source.pages, signed: !!source.signed, encrypted: !!source.encrypted,
         formats: job.formats ? JSON.parse(job.formats) : null, maxBytes: job.max_bytes, allowUnsign: !!job.allow_unsign,
+        width: source.width, height: source.height, frame: job.frame ? JSON.parse(job.frame) : null, crop: job.crop ? JSON.parse(job.crop) : null,
       }, this.config, step);
       path = join(this.config.dataDir, 'files', randomUUID());
       await writeFile(path, result.data, { mode: 0o600 });
-      const saved = this.db.prepare(`UPDATE jobs SET status = 'done', outcome = ?, result_path = ?, result_kind = ?, result_size = ?,
+      const saved = this.db.prepare(`UPDATE jobs SET status = 'done', outcome = ?, result_path = ?, result_kind = ?, result_size = ?, cut = ?,
         error = NULL, error_code = NULL, finished_at = ? WHERE id = ? AND status = 'running'`)
-        .run(result.asIs ? 'as_is' : 'fitted', path, result.kind, result.data.length, Date.now(), job.id);
+        .run(result.asIs ? 'as_is' : 'fitted', path, result.kind, result.data.length, result.cut ? JSON.stringify(result.cut) : null, Date.now(), job.id);
       // Пока считали, файл переложили или удалили: результат уже не нужен.
       if (!saved.changes) await rm(path, { force: true });
     } catch (error) {

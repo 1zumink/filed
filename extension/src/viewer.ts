@@ -351,6 +351,8 @@ export class ViewerWindow {
         }
       }
     });
+    // Слой «было» мог появиться только что: сразу ставим его на место и режем по шторке.
+    this.cut();
   }
 
   private settleNote() {
@@ -385,8 +387,10 @@ export class ViewerWindow {
   /** Холст ровно под экран: уменьшаем сами и качественно, а на 100% и дальше отдаём точки файла как есть. */
   private draw(layer: Layer, image: ImageBitmap, sharp: boolean) {
     const page = this.shown?.pages.find((p) => Object.values(p.layers).includes(layer));
-    const ratio = page && page.w ? page.w / page.h : image.width / image.height;
-    const need = page && sharp ? page.w * this.view.s * devicePixelRatio : image.width;
+    // Обрезанному под поле снимку «было» нужно целиком, без полей: на место его ставит cut().
+    const part = page && layer === page.layers.original ? this.shown?.doc.job?.result?.cut : null;
+    const ratio = page && page.w && !part ? page.w / page.h : image.width / image.height;
+    const need = page && sharp ? (page.w * this.view.s * devicePixelRatio) / (part?.width ?? 1) : image.width;
     // «Было» и «стало» могут быть разных пропорций: фото на листе A4. Вписываем так же, как это сделал сервер.
     const full = Math.max(image.width, image.height * ratio);
     const width = Math.max(1, Math.round(Math.min(need, full)));
@@ -475,7 +479,14 @@ export class ViewerWindow {
       const left = this.view.x + page.x * this.view.s;
       const inside = clamp(x - left, 0, page.w * this.view.s);
       const old = page.layers.original;
-      if (old) old.canvas.style.clipPath = `inset(0 calc(100% - ${inside}px) 0 0)`;
+      if (!old) continue;
+      // Снимок обрезали под поле: «было» сдвигаем так, чтобы одно и то же место лежало под одной точкой.
+      const part = this.shown.doc.job?.result?.cut ?? { x: 0, y: 0, width: 1, height: 1 };
+      const [w, height] = [(page.w * this.view.s) / part.width, (page.h * this.view.s) / part.height];
+      Object.assign(old.canvas.style, {
+        left: `${-part.x * w}px`, top: `${-part.y * height}px`, width: `${w}px`, height: `${height}px`,
+        clipPath: `inset(${part.y * height}px ${w - part.x * w - inside}px ${(1 - part.y - part.height) * height}px ${part.x * w}px)`,
+      });
     }
   }
 

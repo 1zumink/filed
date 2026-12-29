@@ -1,3 +1,4 @@
+import { parseFrame, type Frame } from './frame.ts';
 import { KINDS, type Kind } from './kinds.ts';
 
 export interface Requirement {
@@ -74,4 +75,10 @@ export function readRequirement(accept: string, text: string): Requirement {
     if (both.length) formats = both;
   }
   return { formats, maxBytes: parseMaxBytes(text) };
+}
+
+/** Кадр есть только у картинок: в поле, куда идёт один PDF, размеры снимка ни при чём. */
+export function readFrame(label: string, text: string, formats: Kind[] | null): Frame | null {
+  if (formats && formats.every((k) => k === 'pdf')) return null;
+  return parseFrame(text) ?? parseFrame(label);
 }

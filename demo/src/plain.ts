@@ -7,6 +7,8 @@ const inputs = [...form.querySelectorAll<HTMLInputElement>('input[type=file]')];
 const ruleOf = (input: HTMLInputElement) => ({
   kinds: input.dataset.kinds!.split(',') as Kind[],
   maxBytes: Number(input.dataset.max),
+  ratio: input.dataset.ratio?.split('-').map(Number) as [number, number] | undefined,
+  size: input.dataset.size?.split('x').map(Number) as [number, number] | undefined,
 });
 
 /** Лимит у поля на каждый файл. Одна ошибка бракует всё поле. */

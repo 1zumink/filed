@@ -6,6 +6,7 @@ import fastifyStatic from '@fastify/static';
 import sharp from 'sharp';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
+import type { Crop } from './core/frame.ts';
 import { MIME } from './core/kinds.ts';
 import type { PageRef } from './process/merge.ts';
 import { renderPage } from './process/pdf.ts';
@@ -134,6 +135,18 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
   app.post<{ Params: { id: string }; Body: { allowUnsign: boolean } }>('/api/documents/:id/retry', {
     schema: { params: id, body: body({ allowUnsign: { type: 'boolean' } }) },
   }, async (r) => sets.retry(r.params.id, r.body.allowUnsign));
+
+  app.post<{ Params: { id: string }; Body: { crop: Crop | null } }>('/api/documents/:id/crop', {
+    schema: {
+      params: id,
+      body: body({
+        crop: { ...body({
+          ratio: { type: 'number', minimum: 0.05, maximum: 20 }, zoom: { type: 'number', minimum: 1, maximum: 100 },
+          x: { type: 'number', minimum: 0, maximum: 1 }, y: { type: 'number', minimum: 0, maximum: 1 },
+        }), type: ['object', 'null'] },
+      }),
+    },
+  }, async (r) => sets.setCrop(r.params.id, r.body.crop));
 
   app.delete<{ Params: { id: string } }>('/api/documents/:id', { schema: { params: id } }, async (r) => sets.removeDocument(r.params.id));
 

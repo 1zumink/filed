@@ -95,6 +95,12 @@ const MIGRATIONS = [
    ALTER TABLE set_fields ADD COLUMN multiple INTEGER NOT NULL DEFAULT 0;
    ALTER TABLE set_fields ADD COLUMN mode TEXT;
    CREATE INDEX documents_parent ON documents(parent_id);`,
+  // Кадр: что просит поле (frame), что выбрал человек (crop), что в итоге осталось от снимка (cut).
+  `ALTER TABLE set_fields ADD COLUMN frame TEXT;
+   ALTER TABLE documents ADD COLUMN crop TEXT;
+   ALTER TABLE jobs ADD COLUMN frame TEXT;
+   ALTER TABLE jobs ADD COLUMN crop TEXT;
+   ALTER TABLE jobs ADD COLUMN cut TEXT;`,
 ];
 
 export function openDb(path: string): Db {

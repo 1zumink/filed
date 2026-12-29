@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import type { Config } from './config.ts';
 import { transaction, type Db } from './db.ts';
 import { FinalError } from './core/errors.ts';
+import { plan, type Crop, type Cut, type Frame } from './core/frame.ts';
 import { canBecome, type Kind } from './core/kinds.ts';
 import { alike, arrange, meaningful, pageMark, recognized, tokens, type MatchFile } from './core/match.ts';
-import { readRequirement } from './core/requirements.ts';
+import { readFrame, readRequirement } from './core/requirements.ts';
 import { inspect } from './process/fit.ts';
 import { merge, type PageRef } from './process/merge.ts';
 import type { Queue } from './queue.ts';
@@ -20,19 +21,20 @@ export class HttpError extends Error {
 export interface FieldInput { key: string; label: string; accept: string; text: string; multiple?: boolean }
 
 interface SetRow { id: string; site: string; title: string; name: string | null; saved: number; inserted_at: number | null; created_at: number; expires_at: number | null }
-interface FieldRow { key: string; label: string; formats: string | null; max_bytes: number | null; source: string; inserted: string | null; multiple: number; mode: 'separate' | null }
+interface FieldRow { key: string; label: string; formats: string | null; max_bytes: number | null; source: string; inserted: string | null; multiple: number; mode: 'separate' | null; frame: string | null }
 interface DocRow {
   id: string; set_id: string; name: string; size: number; path: string | null; kind: Kind | null; pages: number | null;
   width: number | null; height: number | null; signed: number; encrypted: number; error_code: string | null; error: string | null;
   field_key: string | null; placed_by: string | null; suggestion: string | null;
-  parent_id: string | null; position: number; layout: string | null;
+  parent_id: string | null; position: number; layout: string | null; crop: string | null;
 }
 interface JobRow {
   id: number; document_id: string; status: string; attempts: number; steps: string; outcome: string | null;
-  result_path: string | null; result_kind: Kind | null; result_size: number | null; error_code: string | null; error: string | null;
+  result_path: string | null; result_kind: Kind | null; result_size: number | null; error_code: string | null; error: string | null; cut: string | null;
 }
 
 const formatsOf = (raw: string | null): Kind[] | null => (raw ? JSON.parse(raw) : null);
+const frameOf = (field: { frame: string | null }): Frame | null => (field.frame ? JSON.parse(field.frame) : null);
 
 export class Sets {
   private readonly db: Db;
@@ -107,9 +109,10 @@ export class Sets {
       // Прочитанное на странице важнее памяти: сайт мог поменять правила.
       const maxBytes = read.maxBytes ?? known?.max_bytes ?? null;
       const formats = read.formats ? JSON.stringify(read.formats) : known?.formats ?? null;
+      const frame = readFrame(field.label, field.text, formatsOf(formats));
       const source = read.maxBytes !== null ? 'page' : known ? 'user' : 'unknown';
-      this.db.prepare('INSERT INTO set_fields (set_id, key, position, label, formats, max_bytes, source, multiple) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .run(id, field.key, position, field.label, formats, maxBytes, source, Number(field.multiple ?? false));
+      this.db.prepare('INSERT INTO set_fields (set_id, key, position, label, formats, max_bytes, source, multiple, frame) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, field.key, position, field.label, formats, maxBytes, source, Number(field.multiple ?? false), frame && JSON.stringify(frame));
       if (!known) this.rememberField(site, field.key, field.label, formats, maxBytes, source);
     });
   }
@@ -218,8 +221,8 @@ export class Sets {
     const inside = this.placed(setId, key).filter((d) => !docs.some((x) => x.id === d.id));
     const all = inside.length ? [...inside, ...docs].flatMap((d) => this.unpack(d)) : docs;
     all.forEach((d, i) => {
-      this.db.prepare('UPDATE documents SET field_key = ?, placed_by = ?, suggestion = NULL, position = ? WHERE id = ?')
-        .run(key, inside.includes(d) ? d.placed_by : by, i, d.id);
+      this.db.prepare('UPDATE documents SET field_key = ?, placed_by = ?, suggestion = NULL, position = ?, crop = CASE WHEN field_key IS NULL OR field_key = ? THEN crop END WHERE id = ?')
+        .run(key, inside.includes(d) ? d.placed_by : by, i, key, d.id);
       if (!inside.includes(d)) this.cancel(d.id);
     });
     this.refit(setId, key);
@@ -377,7 +380,7 @@ export class Sets {
     this.cancel(documentId);
     if (!doc.field_key) return;
     const field = this.fields(doc.set_id).find((f) => f.key === doc.field_key)!;
-    this.queue.add(documentId, { formats: formatsOf(field.formats), maxBytes: field.max_bytes }, allowUnsign);
+    this.queue.add(documentId, { formats: formatsOf(field.formats), maxBytes: field.max_bytes, frame: frameOf(field), crop: doc.crop ? JSON.parse(doc.crop) as Crop : null }, allowUnsign);
   }
 
   /** Старый результат больше не нужен. Работающая задача увидит, что строки нет, и выбросит свой файл. */
@@ -402,11 +405,11 @@ export class Sets {
         // Прежние файлы из этого поля возвращаются к неразложенным.
         for (const old of this.placed(doc.set_id, field.key).filter((d) => d.id !== doc.id)) {
           this.cancel(old.id);
-          this.db.prepare(`UPDATE documents SET field_key = NULL, placed_by = 'manual', suggestion = NULL WHERE id = ?`).run(old.id);
+          this.db.prepare(`UPDATE documents SET field_key = NULL, placed_by = 'manual', suggestion = NULL, crop = NULL WHERE id = ?`).run(old.id);
         }
         this.learn(this.set(doc.set_id).site, field.key, doc.name);
       }
-      this.db.prepare(`UPDATE documents SET field_key = ?, placed_by = 'manual', suggestion = NULL WHERE id = ?`).run(fieldKey, doc.id);
+      this.db.prepare(`UPDATE documents SET field_key = ?, placed_by = 'manual', suggestion = NULL, crop = CASE WHEN field_key IS ? THEN crop END WHERE id = ?`).run(fieldKey, fieldKey, doc.id);
       this.enqueue(doc.id);
       if (field) this.refit(doc.set_id, field.key);
       if (doc.field_key && doc.field_key !== fieldKey) this.refit(doc.set_id, doc.field_key);
@@ -420,6 +423,23 @@ export class Sets {
     if (!doc.field_key) throw new HttpError(409, 'Сначала положи файл в поле');
     if (this.undecided(this.field(doc.set_id, doc.field_key), this.placed(doc.set_id, doc.field_key).length)) throw new HttpError(409, 'Сначала реши, что делать с файлами в этом поле');
     transaction(this.db, () => this.enqueue(documentId, allowUnsign));
+    this.queue.kick();
+    return this.view(doc.set_id);
+  }
+
+  /** Человек подвинул кадр. crop = null: вернуть как было, по центру. За рамки поля не выпускаем. */
+  setCrop(documentId: string, crop: Crop | null) {
+    const doc = this.doc(documentId);
+    const field = doc.field_key ? this.field(doc.set_id, doc.field_key) : null;
+    const frame = field && frameOf(field);
+    if (!frame?.ratio) throw new HttpError(409, 'Поле не просит пропорций, кадрировать нечего');
+    if (!doc.width || !doc.height) throw new HttpError(409, 'Кадр можно подвинуть только у картинки');
+    if (this.undecided(field!, this.placed(doc.set_id, field!.key).length)) throw new HttpError(409, 'Сначала реши, что делать с файлами в этом поле');
+    const { ratio, zoom } = plan({ width: doc.width, height: doc.height }, frame, crop);
+    transaction(this.db, () => {
+      this.db.prepare('UPDATE documents SET crop = ? WHERE id = ?').run(crop && JSON.stringify({ ...crop, ratio, zoom }), documentId);
+      this.enqueue(documentId);
+    });
     this.queue.kick();
     return this.view(doc.set_id);
   }
@@ -496,8 +516,8 @@ export class Sets {
         // Сначала собранные файлы, потом их части: части ссылаются на них.
         for (const { d, id, path } of copied.sort((a, b) => Number(!!a.d.parent_id) - Number(!!b.d.parent_id))) {
           const layout = d.layout && JSON.stringify((JSON.parse(d.layout) as PageRef[]).map((p) => ({ ...p, id: ids.get(p.id)! })));
-          this.db.prepare(`INSERT INTO documents (id, set_id, name, size, path, kind, pages, width, height, signed, encrypted, created_at, parent_id, position, layout)
-            SELECT ?, ?, name, size, ?, kind, pages, width, height, signed, encrypted, ?, ?, position, ? FROM documents WHERE id = ?`)
+          this.db.prepare(`INSERT INTO documents (id, set_id, name, size, path, kind, pages, width, height, signed, encrypted, created_at, parent_id, position, layout, crop)
+            SELECT ?, ?, name, size, ?, kind, pages, width, height, signed, encrypted, ?, ?, position, ?, crop FROM documents WHERE id = ?`)
             .run(id, setId, path, Date.now(), d.parent_id && ids.get(d.parent_id)!, layout, d.id);
         }
       });
@@ -566,7 +586,9 @@ export class Sets {
     const documents = this.docs(setId).map((d) => {
       const job = this.job(d.id);
       return {
-        id: d.id, name: d.name, kind: d.kind, size: d.size, pages: d.pages, signed: !!d.signed,
+        id: d.id, name: d.name, kind: d.kind, size: d.size, pages: d.pages, signed: !!d.signed, width: d.width, height: d.height,
+        /** Кадр, который выбрал человек. null: выбрали сами. */
+        crop: d.crop ? JSON.parse(d.crop) as Crop : null,
         fieldKey: d.field_key, placedBy: d.placed_by, suggestion: d.suggestion,
         /** Из чего собран файл и в каком порядке идут страницы. У обычного документа null. */
         parts: d.layout ? this.parts(d).map((p) => ({ id: p.id, name: p.name, kind: p.kind, size: p.size, pages: p.pages, signed: !!p.signed })) : null,
@@ -576,7 +598,7 @@ export class Sets {
         problem: d.error_code ? { code: d.error_code, text: d.error } : null,
         job: job ? {
           status: job.status, attempts: job.attempts, steps: JSON.parse(job.steps) as string[], outcome: job.outcome,
-          result: job.status === 'done' ? { kind: job.result_kind!, size: job.result_size!, name: `${d.name.replace(/\.[^.]+$/, '')}.${job.result_kind}` } : null,
+          result: job.status === 'done' ? { id: job.id, cut: job.cut ? JSON.parse(job.cut) as Cut : null, kind: job.result_kind!, size: job.result_size!, name: `${d.name.replace(/\.[^.]+$/, '')}.${job.result_kind}` } : null,
           problem: job.error_code ? { code: job.error_code, text: job.error } : null,
         } : null,
       };
@@ -585,7 +607,7 @@ export class Sets {
       const inside = documents.filter((d) => d.fieldKey === f.key);
       const ask = this.undecided(f, inside.length);
       return {
-        key: f.key, label: f.label, formats: formatsOf(f.formats), maxBytes: f.max_bytes, source: f.source, inserted: f.inserted,
+        key: f.key, label: f.label, formats: formatsOf(f.formats), maxBytes: f.max_bytes, source: f.source, inserted: f.inserted, frame: frameOf(f),
         multiple: !!f.multiple, mode: f.mode, ask, documentId: ask ? null : inside[0]?.id ?? null, documentIds: inside.map((d) => d.id),
         ready: inside.length > 0 && !ask && inside.every((d) => d.job?.status === 'done'),
       };
