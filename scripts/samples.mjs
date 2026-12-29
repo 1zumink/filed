@@ -66,6 +66,8 @@ export async function makeSamples(dir) {
   await makePair(`${dir}/паспорт из двух картинок`);
   await makeWide(dir);
   const noise = await sharp({ create: { width: 1500, height: 2000, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 8 }, background: '#808080' } }).png().toBuffer();
+  // «презентация проекта.pptx» и «доклад.pdf» лежат готовыми: их делает LibreOffice из scripts/slides/*.fodp,
+  // soffice --convert-to pptx (или pdf) файл.fodp
   const files = {
     'фото 3x4.png': sharp(Buffer.from(portrait)).composite([{ input: noise, blend: 'soft-light' }]).removeAlpha().png().toBuffer(),
     'паспорт_скан.jpg': scan(3000, 2100, 'Паспорт гражданина Заозёрья', ['Фамилия: Образцова', 'Имя: Варвара', 'Место рождения: г. Заозёрск', 'Код подразделения: 000-000'], 40).then((s) => s.jpeg({ quality: 97 }).toBuffer()),

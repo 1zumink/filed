@@ -29,7 +29,7 @@ export async function buildDemo(outdir = `${root}demo/dist`) {
     ...common, entryPoints: ['demo/src/plain.ts', 'demo/src/react-form.tsx'], outdir, format: 'esm',
     jsx: 'automatic', minify: true, define: { 'process.env.NODE_ENV': '"production"' },
   });
-  for (const file of ['index.html', 'react.html', 'photo.html', 'style.css']) await cp(`${root}demo/${file}`, `${outdir}/${file}`);
+  for (const file of ['index.html', 'react.html', 'photo.html', 'slides.html', 'style.css']) await cp(`${root}demo/${file}`, `${outdir}/${file}`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

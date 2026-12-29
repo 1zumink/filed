@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Заозёрский университет: презентация проекта</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <strong>Заозёрский университет</strong>
+    <nav><a href="index.html">Поступление</a> <a href="react.html">Форма на React</a> <a href="photo.html">Фото на пропуск</a> <a href="slides.html" aria-current="page">Презентация</a></nav>
+  </header>
+  <main>
+    <h1>Защита проекта</h1>
+    <p class="note">Университет вымышленный. Форма никуда ничего не отправляет.</p>
+    <p class="note">Для пробы возьми <code>demo/samples/презентация проекта.pptx</code> и <code>demo/samples/доклад.pdf</code>: каждый файл в формате соседнего поля.</p>
+    <form id="application" novalidate>
+      <div class="field">
+        <label for="project">Презентация проекта</label>
+        <p class="hint">PDF, до 5 МБ</p>
+        <input id="project" name="project" type="file" accept=".pdf" data-kinds="pdf" data-max="5000000">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="talk">Доклад для показа на экране</label>
+        <p class="hint">PowerPoint (PPTX), до 10 МБ</p>
+        <input id="talk" name="talk" type="file" accept=".pptx" data-kinds="pptx" data-max="10000000">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <button type="submit">Проверить заявление</button>
+    </form>
+    <section id="result" hidden aria-live="polite"><h2></h2><ul></ul></section>
+  </main>
+  <script type="module" src="plain.js"></script>
+</body>
+</html>

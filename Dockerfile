@@ -1,6 +1,7 @@
 FROM node:24-bookworm-slim AS base
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ghostscript fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+# LibreOffice открывает PPTX. Carlito, Caladea и Liberation той же ширины, что Calibri, Cambria и Arial: строки не съезжают.
+RUN apt-get update && apt-get install -y --no-install-recommends ghostscript libreoffice-impress fonts-dejavu-core fonts-liberation fonts-crosextra-carlito fonts-crosextra-caladea && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 
 FROM base AS build

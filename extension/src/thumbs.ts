@@ -1,5 +1,6 @@
 import { api, type DocumentView, type Side } from './client';
 import { h } from './dom';
+import { paged } from './format';
 import { fromBase64 } from './messages';
 
 const cache = new Map<string, Promise<ImageBitmap | null>>();
@@ -49,7 +50,7 @@ export class Thumb {
   private readonly page: number;
   /** Отдельная страница, а не файл: стопкой её не рисуем. */
   private readonly single: boolean;
-  private readonly tag = h('span', { className: 'kind', ariaHidden: 'true' }, 'PDF');
+  private readonly tag = h('span', { className: 'kind', ariaHidden: 'true' });
 
   constructor(doc: Pictured, open: (documentId: string) => void, page?: number) {
     this.single = page !== undefined;
@@ -62,12 +63,14 @@ export class Thumb {
     const of = sideOf(doc);
     const version = versionOf(doc, of);
     const pages = doc.pages ?? 1;
-    const pdf = !this.single && (of === 'result' ? doc.job!.result!.kind : doc.kind) === 'pdf';
+    const kind = of === 'result' ? doc.job!.result!.kind : doc.kind;
+    const pdf = !this.single && paged(kind);
     const stack = pdf && pages > 1;
-    this.el.ariaLabel = `Посмотреть ${doc.name}${pdf ? `, PDF, ${pages} стр.` : ''}`;
+    this.el.ariaLabel = `Посмотреть ${doc.name}${pdf ? `, ${kind!.toUpperCase()}, ${pages} стр.` : ''}`;
     this.el.classList.toggle('pdf', pdf);
     this.el.classList.toggle('stack', stack);
     this.el.classList.toggle('deep', stack && pages > 2);
+    this.tag.textContent = kind?.toUpperCase() ?? '';
     if (!pdf) this.tag.remove();
     else if (!this.tag.isConnected) this.leaf.append(this.tag);
     this.el.title = doc.name;

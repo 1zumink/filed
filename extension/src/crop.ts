@@ -2,6 +2,7 @@
 import { plan, type Crop, type Frame, type Plan } from '../../server/src/core/frame';
 import type { DocumentView, FieldView } from './client';
 import { h } from './dom';
+import { paged } from './format';
 import { bitmap } from './thumbs';
 
 const STAGE_HEIGHT = 240;
@@ -10,8 +11,8 @@ const clamp = (value: number) => Math.min(Math.max(value, 0), 1);
 
 /** Есть ли что двигать. У PDF и у точного совпадения выбирать нечего. */
 export function croppable(field: FieldView, doc: DocumentView): boolean {
-  if (!field.frame?.ratio || !doc.width || !doc.height || doc.kind === 'pdf' || doc.job?.result?.kind === 'pdf' || doc.job?.status === 'failed') return false;
-  if (field.formats?.every((f) => f === 'pdf')) return false;
+  if (!field.frame?.ratio || !doc.width || !doc.height || paged(doc.kind) || paged(doc.job?.result?.kind) || doc.job?.status === 'failed') return false;
+  if (field.formats?.every(paged)) return false;
   const p = plan({ width: doc.width, height: doc.height }, field.frame, doc.crop);
   return field.frame.ratio[1] - field.frame.ratio[0] > 0.005 || p.maxZoom > 1.05 || p.width * p.height < doc.width * doc.height * 0.99;
 }

@@ -36,3 +36,6 @@ export async function start(options: Parameters<typeof buildApp>[2] = {}, extra:
   const close = async (keep = false) => { await built.app.close(); db.close(); if (!keep) rmSync(dir, { recursive: true, force: true }); };
   return { ...built, db, dir, config, call, upload, settle, close };
 }
+
+export const hasOffice = spawnSync(process.env.SOFFICE_PATH || 'soffice', ['--version']).status === 0;
+export const skipOffice = skipGs || (!hasOffice && process.env.REQUIRE_GS !== '1' ? 'нет LibreOffice, запусти тесты в Docker' : false);

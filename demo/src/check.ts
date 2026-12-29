@@ -1,6 +1,6 @@
 // Проверка файла на стороне «сайта». Намеренно не зависит от кода расширения:
 // форма должна судить сама, как настоящий чужой сайт.
-export type Kind = 'jpg' | 'png' | 'pdf';
+export type Kind = 'jpg' | 'png' | 'pdf' | 'pptx';
 
 export interface Rule {
   kinds: Kind[];
@@ -18,6 +18,8 @@ export async function sniff(file: File): Promise<Kind | null> {
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'png';
   if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return 'pdf';
+  // Полностью архив не разбираем: сайты чаще всего смотрят на начало файла и расширение.
+  if (b[0] === 0x50 && b[1] === 0x4b && /\.pptx$/i.test(file.name)) return 'pptx';
   return null;
 }
 

@@ -6,7 +6,7 @@ import { PDFDocument } from 'pdf-lib';
 import { FinalError, RetryableError } from '../core/errors.ts';
 import type { Step } from './image.ts';
 
-export interface GsOptions { gsPath: string; gsTimeoutMs: number }
+export interface GsOptions { gsPath: string; gsTimeoutMs: number; sofficePath?: string; sofficeTimeoutMs?: number }
 
 export interface PdfInfo { pages: number; signed: boolean; encrypted: boolean }
 
@@ -23,7 +23,7 @@ export async function inspectPdf(input: Uint8Array): Promise<PdfInfo> {
   }
 }
 
-function runGs(args: string[], { gsPath, gsTimeoutMs }: GsOptions): Promise<void> {
+export function runGs(args: string[], { gsPath, gsTimeoutMs }: GsOptions): Promise<void> {
   return new Promise((resolve, reject) => {
     // Без shell. SAFER запрещает документу читать и писать чужие файлы.
     const child = spawn(gsPath, ['-dSAFER', '-dBATCH', '-dNOPAUSE', '-dQUIET', ...args], {
@@ -51,7 +51,7 @@ function runGs(args: string[], { gsPath, gsTimeoutMs }: GsOptions): Promise<void
   });
 }
 
-async function withFiles<T>(input: Uint8Array, work: (source: string, output: string) => Promise<T>): Promise<T> {
+export async function withFiles<T>(input: Uint8Array, work: (source: string, output: string) => Promise<T>): Promise<T> {
   const dir = await mkdtemp(join(tmpdir(), 'prolezet-'));
   try {
     const source = join(dir, 'in.pdf');

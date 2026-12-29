@@ -5,7 +5,7 @@ import type { Config } from './config.ts';
 import { transaction, type Db } from './db.ts';
 import { FinalError } from './core/errors.ts';
 import { plan, type Crop, type Cut, type Frame } from './core/frame.ts';
-import { canBecome, type Kind } from './core/kinds.ts';
+import { canBecome, isPaged, type Kind } from './core/kinds.ts';
 import { alike, arrange, meaningful, pageMark, recognized, tokens, type MatchFile } from './core/match.ts';
 import { readFrame, readRequirement } from './core/requirements.ts';
 import { inspect } from './process/fit.ts';
@@ -304,9 +304,10 @@ export class Sets {
     const size = parts.reduce((sum, d) => sum + d.size, 0);
     if (size > this.config.maxInputBytes) throw new HttpError(409, `Вместе файлы больше ${this.config.maxInputBytes / 1e6} МБ, столько не соберу`);
 
-    const data = await merge(await Promise.all(parts.map(async (d) => ({
-      id: d.id, name: d.name, kind: d.kind!, data: await readFile(d.path!).catch(() => { throw new HttpError(404, `Файла «${d.name}» больше нет`); }),
-    }))), order).catch((error) => { throw error instanceof FinalError ? new HttpError(409, error.message) : error; });
+    const data = await Promise.all(parts.map(async (d) => {
+      const { path, kind } = await this.viewer.shown(d.path!, d.kind!);
+      return { id: d.id, name: d.name, kind, data: await readFile(path).catch(() => { throw new HttpError(404, `Файла «${d.name}» больше нет`); }) };
+    })).then((ready) => merge(ready, order)).catch((error) => { throw error instanceof FinalError ? new HttpError(409, error.message) : error; });
 
     const id = randomUUID();
     const path = join(this.config.dataDir, 'files', id);
@@ -367,8 +368,8 @@ export class Sets {
   }
 
   private refuse(doc: DocRow, formats: Kind[] | null): never {
-    throw new HttpError(409, doc.kind === 'pdf' && doc.pages! > 1 && formats?.length
-      ? `Поле ждёт картинку, а в PDF ${doc.pages} стр.` : 'Поле просит формат, который я не умею делать');
+    throw new HttpError(409, isPaged(doc.kind) && doc.pages! > 1 && formats?.length
+      ? `Поле ждёт картинку, а в файле ${doc.pages} стр.` : 'Поле просит формат, который я не умею делать');
   }
 
   private learn(site: string, key: string, name: string) {
@@ -390,8 +391,8 @@ export class Sets {
   }
 
   private async unlink(paths: (string | null)[]) {
-    this.viewer.forget(paths.filter((p) => p !== null));
-    await Promise.all(paths.filter((p) => p !== null).flatMap((p) => [p, `${p}.webp`]).map((p) => rm(p, { force: true })));
+    this.viewer.forget(paths.filter((p) => p !== null).flatMap((p) => [p, `${p}.pdf`]));
+    await Promise.all(paths.filter((p) => p !== null).flatMap((p) => [p, `${p}.webp`, `${p}.pdf`]).map((p) => rm(p, { force: true })));
   }
 
   move(documentId: string, fieldKey: string | null) {
@@ -655,7 +656,7 @@ export class Sets {
       .all() as { path: string }[]).map((r) => r.path));
     for (const name of await readdir(dir)) {
       const path = join(dir, name);
-      if (!known.has(path.replace(/\.webp$/, ''))) await rm(path, { force: true });
+      if (!known.has(path.replace(/\.(webp|pdf|pdf\.part)$/, ''))) await rm(path, { force: true });
     }
   }
 }

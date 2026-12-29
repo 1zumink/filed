@@ -167,7 +167,8 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
   });
 
   app.get<{ Params: { id: string; of: 'original' | 'result' } }>('/api/documents/:id/info/:of', { schema: { params: which } }, async (r) => {
-    const { path, kind } = sets.filePath(r.params.id, r.params.of);
+    const file = sets.filePath(r.params.id, r.params.of);
+    const { path, kind } = await sets.viewer.shown(file.path, file.kind).catch(() => { throw new HttpError(404, 'Файл не открывается'); });
     return { kind, pages: await sets.viewer.info(path, kind).catch(() => { throw new HttpError(404, 'Файл не открывается'); }) };
   });
 
@@ -177,7 +178,8 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
       querystring: { type: 'object', required: ['dpi', 'from', 'length'], properties: { dpi: { type: 'integer', enum: [150, 300] }, from: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1, maximum: 8_000_000 } } },
     },
   }, async (r, reply) => {
-    const { path, kind } = sets.filePath(r.params.id, r.params.of);
+    const file = sets.filePath(r.params.id, r.params.of);
+    const { path, kind } = await sets.viewer.shown(file.path, file.kind).catch(() => { throw new HttpError(404, 'Файл не открывается'); });
     if (kind !== 'pdf') throw new HttpError(409, 'Это картинка, страниц у неё нет');
     const png = await sets.viewer.page(path, r.params.page, r.query.dpi);
     if (!png) throw new HttpError(404, 'Такой страницы нет');
@@ -187,27 +189,27 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
   app.get<{ Params: { id: string; of: 'original' | 'result' }; Querystring: { page: number } }>('/api/documents/:id/thumb/:of', {
     schema: { params: which, querystring: { type: 'object', properties: { page: { type: 'integer', minimum: 1, maximum: 5000, default: 1 } } } },
   }, async (r, reply) => {
-    const { path, kind } = sets.filePath(r.params.id, r.params.of);
+    const { path, kind: real } = sets.filePath(r.params.id, r.params.of);
+    const cached = `${path}.webp`;
+    let thumb = r.query.page > 1 ? null : await readFile(cached).catch(() => null);
+    if (thumb) return reply.type(MIME.webp).send(thumb);
+    const { path: shown, kind } = await sets.viewer.shown(path, real).catch(() => { throw new HttpError(404, 'Превью не получилось'); });
     if (r.query.page > 1) {
       // Нужна, пока человек расставляет страницы, поэтому живёт только в памяти.
-      const page = kind === 'pdf' ? await sets.viewer.page(path, r.query.page, 60).catch(() => null) : null;
+      const page = kind === 'pdf' ? await sets.viewer.page(shown, r.query.page, 60).catch(() => null) : null;
       if (!page) throw new HttpError(404, 'Превью не получилось');
       return reply.type(MIME.webp).send(await sharp(page).webp({ quality: 80 }).toBuffer());
     }
-    const cached = `${path}.webp`;
-    let thumb = await readFile(cached).catch(() => null);
-    if (!thumb) {
-      const source = await readFile(path).catch(() => { throw new HttpError(404, 'Файла нет'); });
-      try {
-        const picture = kind === 'pdf' ? await renderPage(source, 60, config) : source;
-        thumb = await sharp(picture).rotate().resize(480, 480, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
-      } catch {
-        throw new HttpError(404, 'Превью не получилось');
-      }
-      await writeFile(cached, thumb, { mode: 0o600 }).catch(() => {});
-      // Пока рисовали, документ могли удалить: его миниатюра тоже не должна остаться.
-      await stat(path).catch(() => rm(cached, { force: true }));
+    const source = await readFile(shown).catch(() => { throw new HttpError(404, 'Файла нет'); });
+    try {
+      const picture = kind === 'pdf' ? await renderPage(source, 60, config) : source;
+      thumb = await sharp(picture).rotate().resize(480, 480, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+    } catch {
+      throw new HttpError(404, 'Превью не получилось');
     }
+    await writeFile(cached, thumb, { mode: 0o600 }).catch(() => {});
+    // Пока рисовали, документ могли удалить: его миниатюра тоже не должна остаться.
+    await stat(path).catch(() => rm(cached, { force: true }));
     return reply.type(MIME.webp).send(thumb);
   });
 

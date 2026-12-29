@@ -1,5 +1,5 @@
 import { parseFrame, type Frame } from './frame.ts';
-import { KINDS, type Kind } from './kinds.ts';
+import { isPaged, KINDS, type Kind } from './kinds.ts';
 
 export interface Requirement {
   /** null: форматы не указаны. Пустой список: указаны только те, которые мы не умеем. */
@@ -12,6 +12,7 @@ const FORMAT_WORDS: [Kind, RegExp][] = [
   ['png', /(?<![\p{L}\d])(png|пнг)(?![\p{L}\d])/iu],
   ['webp', /(?<![\p{L}\d])webp(?![\p{L}\d])/iu],
   ['pdf', /(?<![\p{L}\d])(pdf|пдф)(?![\p{L}\d])/iu],
+  ['pptx', /(?<![\p{L}\d])(pptx?|power\s?point)(?![\p{L}\d])/iu],
 ];
 const OTHER_FORMATS = /(?<![\p{L}\d])(docx?|xlsx?|rtf|odt|txt|zip|rar|tiff?|heic|gif|bmp)(?![\p{L}\d])/iu;
 
@@ -25,6 +26,7 @@ export function parseAccept(accept: string): Kind[] | null {
     else if (/^(\.png|image\/(x-)?png)$/.test(part)) found.add('png');
     else if (/^(\.webp|image\/webp)$/.test(part)) found.add('webp');
     else if (/^(\.pdf|application\/(x-)?pdf|application\/\*)$/.test(part)) found.add('pdf');
+    else if (/^(\.pptx|application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation)$/.test(part)) found.add('pptx');
   }
   return KINDS.filter((k) => found.has(k));
 }
@@ -79,6 +81,6 @@ export function readRequirement(accept: string, text: string): Requirement {
 
 /** Кадр есть только у картинок: в поле, куда идёт один PDF, размеры снимка ни при чём. */
 export function readFrame(label: string, text: string, formats: Kind[] | null): Frame | null {
-  if (formats && formats.every((k) => k === 'pdf')) return null;
+  if (formats && formats.every(isPaged)) return null;
   return parseFrame(text) ?? parseFrame(label);
 }

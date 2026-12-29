@@ -3,6 +3,9 @@ export function size(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1000))} КБ`;
 }
 
+/** Документ со страницами, а не картинка. */
+export const paged = (kind: string | null | undefined): boolean => kind === 'pdf' || kind === 'pptx';
+
 export function plural(n: number, one: string, few: string, many: string): string {
   const [a, b] = [n % 10, n % 100];
   if (a === 1 && b !== 11) return one;

@@ -1,7 +1,7 @@
 // Просмотр на весь экран. Живёт в <dialog>: он ложится поверх любого сайта и сам держит фокус внутри.
 import { api, type DocumentView, type Info, type Side } from './client';
 import { h } from './dom';
-import { size } from './format';
+import { paged, size } from './format';
 import { bitmap, sideOf, Thumb, versionOf } from './thumbs';
 
 export interface Viewed { doc: DocumentView; field: string | null }
@@ -182,7 +182,7 @@ export class ViewerWindow {
     this.release();
     // Пока не знаем настоящих размеров, раскладываем по пропорциям миниатюры: они те же.
     const guess = preview ? { width: preview.width * 100, height: preview.height * 100 } : { width: 700, height: 940 };
-    this.shown = { doc, side, version: versionOf(doc, side), kind: doc.kind ?? 'pdf', pages: [], width: 0, height: 0, sized: false, native: 1 };
+    this.shown = { doc, side, version: versionOf(doc, side), kind: !doc.kind || paged(doc.kind) ? 'pdf' : doc.kind, pages: [], width: 0, height: 0, sized: false, native: 1 };
     this.build([guess], preview, side);
     this.view.s = 1;
     this.recenter(true);
@@ -365,7 +365,7 @@ export class ViewerWindow {
     const turn = this.turn;
     const alive = () => turn === this.turn;
     const layer = this.layer(page, side);
-    const pdf = (side === 'original' ? shown.doc.kind : shown.doc.job?.result?.kind) === 'pdf';
+    const pdf = paged(side === 'original' ? shown.doc.kind : shown.doc.job?.result?.kind);
     const wanted = !pdf ? Infinity : page.w * this.view.s * devicePixelRatio > (this.sizes[number - 1]!.width / 72) * 150 * 1.1 ? 300 : 150;
     if (layer.quality >= wanted || layer.loading >= wanted || layer.failed) return;
     layer.loading = wanted;

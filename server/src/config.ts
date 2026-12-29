@@ -18,6 +18,8 @@ export interface Config {
   workers: number;
   gsPath: string;
   gsTimeoutMs: number;
+  sofficePath: string;
+  sofficeTimeoutMs: number;
   tempTtlMs: number;
   extensionId: string;
 }
@@ -32,6 +34,8 @@ export function loadConfig(): Config {
     workers: int('WORKERS', 2, 1, 16),
     gsPath: process.env.GS_PATH || 'gs',
     gsTimeoutMs: int('GS_TIMEOUT_MS', 60_000, 100, 600_000),
+    sofficePath: process.env.SOFFICE_PATH || 'soffice',
+    sofficeTimeoutMs: int('SOFFICE_TIMEOUT_MS', 90_000, 100, 600_000),
     tempTtlMs: int('TEMP_TTL_HOURS', 24, 1, 24 * 30) * 3_600_000,
     extensionId: process.env.EXTENSION_ID || 'ocjbpjjijmnbnebaaoicnoihpgiinodg',
   };

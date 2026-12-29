@@ -27,7 +27,7 @@ async function send<T>(request: Request): Promise<T> {
 const get = <T>(path: string) => send<T>({ type: 'api', method: 'GET', path });
 const post = <T = SetView>(path: string, body?: unknown) => send<T>({ type: 'api', method: 'POST', path, body });
 const plain = (fields: FileField[]) => fields.map(({ key, label, accept, text, multiple }) => ({ key, label, accept, text, multiple }));
-const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' };
+const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' };
 
 /** alive() = false: человек уже листает дальше, остаток не нужен. */
 async function bytes(path: string, alive = () => true): Promise<Uint8Array<ArrayBuffer>[]> {

@@ -1,4 +1,6 @@
-export const KINDS = ['jpg', 'png', 'webp', 'pdf'] as const;
+import { entries } from '../process/zip.ts';
+
+export const KINDS = ['jpg', 'png', 'webp', 'pdf', 'pptx'] as const;
 export type Kind = (typeof KINDS)[number];
 
 export const MIME: Record<Kind, string> = {
@@ -6,7 +8,11 @@ export const MIME: Record<Kind, string> = {
   png: 'image/png',
   webp: 'image/webp',
   pdf: 'application/pdf',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
 };
+
+/** Документ со страницами, а не картинка. */
+export const isPaged = (kind: Kind | null | undefined): kind is 'pdf' | 'pptx' => kind === 'pdf' || kind === 'pptx';
 
 /** Тип по содержимому. Имени и расширению не верим. */
 export function sniff(b: Uint8Array): Kind | 'heic' | 'office' | null {
@@ -17,6 +23,7 @@ export function sniff(b: Uint8Array): Kind | 'heic' | 'office' | null {
   // По стандарту заголовок PDF может стоять не в самом начале.
   if (ascii(0, 1024).includes('%PDF-')) return 'pdf';
   if (ascii(4, 8) === 'ftyp' && /hei|hev|mif1|msf1/.test(ascii(8, 12))) return 'heic';
+  if (ascii(0, 2) === 'PK' && entries(b)?.some((e) => e.name === 'ppt/presentation.xml')) return 'pptx';
   if (ascii(0, 2) === 'PK' || (b[0] === 0xd0 && b[1] === 0xcf)) return 'office';
   return null;
 }
@@ -25,6 +32,6 @@ export function sniff(b: Uint8Array): Kind | 'heic' | 'office' | null {
 export function canBecome(kind: Kind, pages: number, formats: Kind[] | null): boolean {
   if (!formats) return true;
   if (formats.includes(kind)) return true;
-  if (kind === 'pdf') return pages === 1 && formats.length > 0;
+  if (isPaged(kind)) return formats.some(isPaged) || (pages === 1 && formats.length > 0);
   return formats.length > 0;
 }
