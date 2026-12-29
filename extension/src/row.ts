@@ -1,17 +1,15 @@
 import type { DocumentView, FieldView } from './client';
 import { CropEditor, croppable } from './crop';
 import { h, Part } from './dom';
+import { BIG, DOCUMENT, draggable, dropTarget } from './drag';
 import { plural, rule, size } from './format';
 import { PageOrder, type PartView } from './pages';
 import type { InsertMark, Session } from './session';
 import { Thumb } from './thumbs';
 
 const SHRINK_MS = 560;
-/** Пока файл не ужат, документ больше плитки. */
-const BIG = 1.24;
 const RETRY = new Set(['timeout', 'gs_start', 'gs_killed', 'internal', 'crashed']);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-export const DRAG = 'application/x-prolezet-document';
 
 export function mover(doc: DocumentView, fields: FieldView[], session: Session, label = 'Поле') {
   const select = h('select', { ariaLabel: `Куда положить ${doc.name}`, data: { focus: `move-${doc.id}` } },
@@ -19,27 +17,6 @@ export function mover(doc: DocumentView, fields: FieldView[], session: Session, 
   select.value = doc.fieldKey ?? '';
   select.onchange = () => void (select.value ? session.place(doc.id, select.value) : session.move(doc.id, null));
   return h('label', { className: 'move' }, label, select);
-}
-
-export function draggable(el: HTMLElement, doc: DocumentView) {
-  el.draggable = true;
-  el.ondragstart = (e) => { e.stopPropagation(); e.dataTransfer!.setData(DRAG, doc.id); e.dataTransfer!.effectAllowed = 'move'; };
-}
-
-/** Поле принимает и документ из панели, и файл с диска. */
-export function dropTarget(el: HTMLElement, onDocument: (id: string) => void, onFiles: (files: File[]) => void) {
-  const fits = (e: DragEvent) => !!e.dataTransfer && (e.dataTransfer.types.includes(DRAG) || e.dataTransfer.types.includes('Files'));
-  el.addEventListener('dragover', (e) => { if (!fits(e)) return; e.preventDefault(); e.stopPropagation(); el.classList.add('over-target'); });
-  el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget as Node | null)) el.classList.remove('over-target'); });
-  el.addEventListener('drop', (e) => {
-    if (!fits(e)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    el.classList.remove('over-target');
-    const id = e.dataTransfer!.getData(DRAG);
-    if (id) onDocument(id);
-    else onFiles([...e.dataTransfer!.files]);
-  });
 }
 
 /** Поле берёт PDF, значит несколько файлов можно собрать в один. */
@@ -73,7 +50,7 @@ export class Row {
     this.sheet.append(h('div', { className: 'hole' }));
     this.crop = new CropEditor((id, crop) => void session.crop(id, crop));
     this.el.append(this.sheet, this.text.el, this.rest.el, this.crop.el, this.more.el);
-    dropTarget(this.el, (id) => void session.place(id, this.field.key), (files) => void session.add(files, this.field.key));
+    dropTarget(this.el, (id) => (this.field.documentIds.includes(id) ? null : session.place(id, this.field.key)), (files) => void session.add(files, this.field.key));
   }
 
   /** broken: файлы, которые метили в это поле, но не читаются. */
@@ -177,7 +154,7 @@ export class Row {
     const status = doc.job?.status;
     if (!this.doc) {
       const thumb = new Thumb(doc, this.view);
-      draggable(thumb.el, doc);
+      draggable(thumb.el, DOCUMENT, doc.id);
       this.sheet.append(thumb.el);
       this.doc = { id: doc.id, thumb, phase: 'above' };
       if (status === 'done' && !animate) return this.settle();

@@ -66,12 +66,14 @@ export class Thumb {
     const kind = of === 'result' ? doc.job!.result!.kind : doc.kind;
     const pdf = !this.single && paged(kind);
     const stack = pdf && pages > 1;
-    this.el.ariaLabel = `Посмотреть ${doc.name}${pdf ? `, ${kind!.toUpperCase()}, ${pages} стр.` : ''}`;
+    // Битый файл прочитать не вышло, формат берём из имени.
+    const format = (kind ?? /\.(\w{2,5})$/.exec(doc.name)?.[1] ?? '').toUpperCase();
+    this.el.ariaLabel = `Посмотреть ${doc.name}${format && !this.single ? `, ${format}` : ''}${pdf ? `, ${pages} стр.` : ''}`;
     this.el.classList.toggle('pdf', pdf);
     this.el.classList.toggle('stack', stack);
     this.el.classList.toggle('deep', stack && pages > 2);
-    this.tag.textContent = kind?.toUpperCase() ?? '';
-    if (!pdf) this.tag.remove();
+    this.tag.textContent = format;
+    if (!format) this.tag.remove();
     else if (!this.tag.isConnected) this.leaf.append(this.tag);
     this.el.title = doc.name;
     this.el.classList.toggle('broken', !!doc.problem);
@@ -80,7 +82,7 @@ export class Thumb {
     void bitmap(doc, of, this.page).then((image) => { 
       if (!image || this.version !== version) return;
       drawInto(this.leaf, image, stack ? { w: THUMB.w - STACK, h: THUMB.h - STACK } : THUMB);
-      if (pdf) this.leaf.append(this.tag);
+      if (this.tag.textContent) this.leaf.append(this.tag);
     });
   }
 }

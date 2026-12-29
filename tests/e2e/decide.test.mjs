@@ -91,7 +91,7 @@ test('файлы стоят слева от формы, каждая колон�
   for (const n of [5, 6]) await copyFile(join(samples, LETTER), join(samples, `письмо_${n}.pdf`));
   const page = await start([PASSPORT, 'письмо_5.pdf', 'письмо_6.pdf']);
   await wait(500);
-  const at = (selector) => page.$eval($(selector), (el) => { const { left, right, bottom } = el.getBoundingClientRect(); return { left, right, bottom, scroll: el.scrollTop }; });
+  const at = (selector) => page.$eval($(selector), (el) => { const { left, right, top, bottom } = el.getBoundingClientRect(); return { left, right, top, bottom, scroll: el.scrollTop }; });
   assert.ok((await at('.files')).right <= (await at('.form')).left);
   assert.equal(await page.$$eval($('.placed .file'), (all) => all.length), 3);
   await page.$eval($('.form'), (el) => { el.scrollTop = 200; });
@@ -101,8 +101,12 @@ test('файлы стоят слева от формы, каждая колон�
   await page.click($('.placed [data-file="письмо_6.pdf"] [data-act=delete]'));
   await page.waitForSelector(row('letter', '[data-status=done]'), { timeout: 8000 });
   assert.equal(await page.$$eval($('.placed .file'), (all) => all.length), 2);
-  // На узком экране колонки не помещаются: всё снова в один столбец.
+  // На узком экране колонки не помещаются: файлы переезжают под форму.
   await page.setViewport({ width: 600, height: 860 });
-  assert.equal(await page.$eval($('.placed'), (el) => el.checkVisibility()), false);
+  await wait(300);
+  assert.ok((await at('.placed')).top >= (await at('.form')).bottom);
+  await page.$eval($('.placed .file:last-child'), (el) => el.scrollIntoView());
+  assert.ok(await seen(page, $('.placed .file:last-child .thumb')), 'до файлов можно долистать');
+  await shot(page, 'files-below');
   await page.close();
 });

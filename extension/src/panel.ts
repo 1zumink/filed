@@ -1,11 +1,12 @@
 import markPng from '../../design/icon.svg';
 import type { DocumentView, FieldView, SetView } from './client';
 import { h, Part } from './dom';
+import { DOCUMENT, draggable, dropTarget } from './drag';
 import { loadFont } from './fonts';
 import { Library, LIBRARY_CSS } from './library';
 import { resizable } from './resize';
 import { plural, size } from './format';
-import { draggable, dropTarget, mover, Row } from './row';
+import { mover, Row } from './row';
 import { docsOf, stampOf, type Session, type State } from './session';
 import { PANEL_CSS } from './style';
 import { Thumb } from './thumbs';
@@ -35,8 +36,12 @@ export class Panel {
   private pickFor: { key: string; replace: boolean } | null = null;
 
   private readonly viewer = new ViewerWindow({
-    // Документ виден и в колонке файлов, и в поле: берём тот, что сейчас на экране.
-    thumb: (id) => [...this.panel.querySelectorAll<HTMLElement>(`[data-thumb="${id}"]`)].find((el) => el.checkVisibility()) ?? null,
+    // Документ виден и среди файлов, и в поле: берём тот, что сейчас на экране.
+    thumb: (id) => {
+      const { top, bottom } = this.work.getBoundingClientRect();
+      const all = [...this.panel.querySelectorAll<HTMLElement>(`[data-thumb="${id}"]`)];
+      return all.find((el) => { const r = el.getBoundingClientRect(); return r.bottom > top && r.top < bottom; }) ?? all[0] ?? null;
+    },
     retry: () => void this.session.open(),
   });
   private readonly view = (documentId: string) => this.viewer.open(documentId, ordered(this.session.state.set));
@@ -63,7 +68,7 @@ export class Panel {
   private readonly shelf = h('div', { className: 'scroll shelf' }, this.library.el);
   /** Слева файлы, справа форма. В узкой панели всё идёт одним столбцом. */
   private readonly files = h('div', { className: 'files' }, this.loose.el, this.placedFiles.el, this.surplus.el);
-  private readonly work = h('div', { className: 'scroll work' }, this.files, this.saved.el, h('div', { className: 'form' }, this.list));
+  private readonly work = h('div', { className: 'scroll board' }, this.files, this.saved.el, h('div', { className: 'form' }, this.list));
   private readonly sizing: ReturnType<typeof resizable>;
   private readonly panel = h('section', { className: 'panel', ariaLabel: 'Filed', hidden: true },
     h('div', { className: 'head' }, this.head.el, h('button', { className: 'close', ariaLabel: 'Свернуть', data: { act: 'close' }, onclick: () => this.toggle(false) })),
@@ -91,7 +96,7 @@ export class Panel {
       if (this.browsing && this.session.state.fields.length) this.browse(false);
       else void this.toggle(false);
     });
-    dropTarget(this.files, (id) => void session.move(id, null), (dropped) => void session.add(dropped));
+    dropTarget(this.files, (id) => session.move(id, null), (dropped) => void session.add(dropped));
     this.panel.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); this.panel.classList.add('dropping'); } });
     this.panel.addEventListener('dragleave', (e) => { if (!this.panel.contains(e.relatedTarget as Node | null)) this.panel.classList.remove('dropping'); });
     this.panel.addEventListener('drop', (e) => { this.panel.classList.remove('dropping'); if (e.dataTransfer?.files.length) { e.preventDefault(); void session.add([...e.dataTransfer.files]); } });
@@ -229,12 +234,12 @@ export class Panel {
       : h('div', {}, error)]);
   }
 
-  /** Файл, который уже лежит в поле. Перетащить можно в другое поле. */
+  /** Файл, который уже лежит в поле: здесь он такой, каким его дали. Перетащить можно в другое поле. */
   private file(doc: DocumentView, label: string) {
-    const el = h('div', { className: 'file', data: { file: doc.name } }, new Thumb(doc, this.view).el,
+    const el = h('div', { className: 'file', data: { file: doc.name } }, new Thumb({ ...doc, job: null }, this.view).el,
       h('div', {}, h('b', {}, doc.name), h('p', {}, size(doc.size)), h('p', { className: 'where', title: label }, label)),
       h('button', { className: 'drop', ariaLabel: `Удалить ${doc.name}`, title: 'Удалить', data: { act: 'delete', focus: `delete-${doc.id}` }, onclick: () => void this.session.remove(doc.id) }));
-    draggable(el, doc);
+    draggable(el, DOCUMENT, doc.id);
     return el;
   }
 
@@ -248,7 +253,7 @@ export class Panel {
       h('div', { className: 'acts' },
         hint && !doc.problem && h('button', { className: 'link', textContent: 'Да, туда', onclick: () => void this.session.place(doc.id, hint.key) }),
         h('button', { className: 'link', textContent: 'Убрать', onclick: () => void this.session.remove(doc.id) }))));
-    if (!doc.problem) draggable(el, doc);
+    if (!doc.problem) draggable(el, DOCUMENT, doc.id);
     return el;
   }
 

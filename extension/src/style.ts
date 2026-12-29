@@ -57,20 +57,19 @@ export const PANEL_CSS = `
   .shelf { padding: 0 20px 20px; }
   .rows { display: grid; } .scroll::after { content: ''; flex: none; height: 14px; }
   /* Панель растянули: поля встают в две колонки, последнее нечётное занимает обе. */
-  .form { container: form / inline-size; } .files { display: contents; } .placed { display: none; } .surplus { order: 1; }
+  .form { container: form / inline-size; } .files { display: contents; } .placed { order: 1; } .surplus { order: 2; }
   @container form (min-width: 680px) { .rows { grid-template-columns: 1fr 1fr; align-items: start; } .rows > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
 
   /* Файлы появились: слева они, справа форма, каждая колонка листается сама. */
   @container panel (min-width: 640px) {
-    .filled .work { display: grid; grid-template: minmax(0, 1fr) / minmax(260px, 2fr) minmax(360px, 3fr); overflow: hidden; } .filled .work::after { display: none; }
+    .filled .board { display: grid; grid-template: minmax(0, 1fr) / minmax(260px, 2fr) minmax(360px, 3fr); overflow: hidden; } .filled .board::after { display: none; }
     .filled .files, .filled .form { overflow: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; scrollbar-color: #c2c2c2 transparent; padding-bottom: 14px; }
     .filled .files { display: block; border-right: 1px solid #00000014; transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); } @starting-style { .filled .files { opacity: 0; transform: translateX(12px); } }
-    .filled .placed { display: block; }
     .files .card { grid-template-columns: 1fr; gap: 8px; } .files .card .thumb { justify-self: start; }
   }
-  .placed { padding: 4px 20px 12px; } .placed h3 { font-size: 15px; font-weight: 700; margin: 0 4px 8px; }
-  .file { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--tile); padding: 10px 8px 10px 12px; margin-bottom: 6px; border-radius: 22px; font-size: 13.5px; line-height: 1.3; cursor: grab; }
-  .file .thumb { zoom: .5; } .file .kind { display: none; } .file b { font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .placed { padding: 14px 20px 12px; } @container panel (min-width: 640px) { .placed { padding-top: 4px; } } .placed h3 { font-size: 15px; font-weight: 700; margin: 0 4px 8px; }
+  .file { display: grid; grid-template-columns: 55px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--tile); padding: 10px 8px 10px 12px; margin-bottom: 6px; border-radius: 22px; font-size: 13.5px; line-height: 1.3; cursor: grab; }
+  .file .thumb { zoom: .6; } .file .kind { font-size: 18px; padding: 4px 9px; } .file b { font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .file p { font-size: 13px; color: var(--soft); } .file .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .file .where::before { content: '→ '; }
   .drop { position: relative; width: 32px; height: 32px; border-radius: 50%; } .drop::before, .drop::after { content: ''; position: absolute; left: 10px; top: 15px; width: 12px; height: 2px; border-radius: 1px; background: var(--soft); transform: rotate(45deg); } .drop::after { transform: rotate(-45deg); }
   @media (hover: hover) { .drop:hover { background: var(--pill); } }
@@ -82,10 +81,14 @@ export const PANEL_CSS = `
   .grip.corner:focus-visible { outline: none; } .grip.corner:focus-visible::before { border-color: var(--ink); border-width: 4px 0 0 4px; }
 
   .row { --band: 146px; position: relative; display: grid; grid-template-columns: 154px 1fr; align-items: center; }
-  .hole { position: absolute; left: 80px; top: calc(var(--band) / 2); transform: translate(-50%, -50%); width: 120px; height: 134px; border-radius: 42px; background: var(--tile); pointer-events: none; transition: box-shadow 140ms ease; }
+  .hole { position: absolute; left: 80px; top: calc(var(--band) / 2); transform: translate(-50%, -50%); width: 120px; height: 134px; border-radius: 42px; background: var(--tile); pointer-events: none; transition: box-shadow 140ms ease, transform 160ms var(--ease-out); }
   @supports (corner-shape: squircle) { .hole { corner-shape: squircle; border-radius: 58px; } }
   .unknown .hole { border: 1.5px dashed var(--line); }
-  .over-target .hole { box-shadow: inset 0 0 0 3px var(--blue); }
+  .over-target .hole { box-shadow: inset 0 0 0 3px var(--blue); transform: translate(-50%, -50%) scale(1.05); }
+  /* Картинку несут: из карточки её вынули, под курсором она приподнята. */
+  .ghost { position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; will-change: transform; } .ghost-body { position: absolute; width: max-content; }
+  .ghost .leaf { box-shadow: 0 0 0 1px #00000012, 0 18px 36px #00000047; } .blank { position: fixed; left: 0; top: 0; width: 1px; height: 1px; pointer-events: none; }
+  .held.thumb, .held .thumb { opacity: 0; } .held.card, .held.file, .held.tile { background: color-mix(in srgb, var(--tile) 55%, transparent); }
   .thumb { position: relative; display: grid; place-items: center; width: 92px; height: 112px; flex: none; cursor: zoom-in; border-radius: 6px; }
   .row .thumb { position: absolute; left: 80px; top: calc(var(--band) / 2); }
   .leaf { display: block; width: 78px; height: 104px; border-radius: 3px; box-shadow: 0 0 0 1px #00000012, 0 4px 12px #0000001f; }

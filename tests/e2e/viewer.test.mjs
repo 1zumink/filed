@@ -17,10 +17,10 @@ test('миниатюры: одна мерка, документ целиком, 
   }));
   assert.equal(boxes.length, 5);
   for (const b of boxes) assert.deepEqual([b.w, b.h], [92, 112], b.name);
-  // Разложенные видны ещё и в колонке файлов, вдвое мельче.
+  // Разложенные видны ещё и в колонке файлов, мельче.
   const small = await inPanel(page, (root) => [...root.querySelectorAll('.file .thumb')].map((t) => { const { width, height } = t.getBoundingClientRect(); return [t.title, Math.round(width), Math.round(height), !!t.querySelector('canvas')]; }));
   assert.deepEqual(small.map(([name]) => name).sort(), [PHOTO, PASSPORT, MEDICAL].sort());
-  for (const [name, w, h, drawn] of small) assert.deepEqual([w, h, drawn], [46, 56, true], name);
+  for (const [name, w, h, drawn] of small) assert.deepEqual([w, h, drawn], [55, 67, true], name);
   const of = (name) => boxes.find((b) => b.name === name);
   assert.ok(Math.abs(of(PHOTO).ratio - 0.75) < 0.03, 'фото 3×4 не обрезано');
   if (hasGs) assert.ok(Math.abs(of(PASSPORT).ratio - 841.89 / 595.28) < 0.03, 'альбомный паспорт не обрезан');
@@ -176,14 +176,16 @@ test('медленный сервер: видно, что файл загруж�
   await page.close();
 });
 
-test('PDF видно сразу: метка, у нескольких страниц стопка, у фото ничего лишнего', { skip: hasGs ? false : 'нет Ghostscript' }, async () => {
+test('формат подписан на каждом файле, у PDF из нескольких страниц стопка', { skip: hasGs ? false : 'нет Ghostscript' }, async () => {
   const page = await pack(PHOTO, PASSPORT, DIPLOMA);
   const seen = await inPanel(page, (root) => Object.fromEntries([...root.querySelectorAll('.panel .thumb')].map((t) => {
     const [leaf, box] = [t.querySelector('.leaf').getBoundingClientRect(), t.getBoundingClientRect()];
     const inside = leaf.left >= box.left - 1 && leaf.bottom <= box.bottom + 1 && leaf.right + 8 <= box.right + 1 && leaf.top - 8 >= box.top - 1;
     return [t.title, { tag: t.querySelector('.kind')?.textContent ?? null, stack: t.classList.contains('stack'), says: t.ariaLabel, inside }];
   })));
-  assert.deepEqual([seen[PHOTO].tag, seen[PHOTO].stack], [null, false]);
+  assert.deepEqual([seen[PHOTO].tag, seen[PHOTO].stack], ['JPG', false]);
+  const given = await inPanel(page, (root) => Object.fromEntries([...root.querySelectorAll('.file .thumb')].map((t) => [t.title, t.querySelector('.kind')?.textContent])));
+  assert.deepEqual(given, { [PHOTO]: 'PNG', [PASSPORT]: 'JPG', [DIPLOMA]: 'PDF' }, 'в колонке файлов формат такой, каким его дали');
   assert.deepEqual([seen[PASSPORT].tag, seen[PASSPORT].stack], ['PDF', false], 'картинка стала PDF из одной страницы');
   assert.deepEqual([seen[DIPLOMA].tag, seen[DIPLOMA].stack, seen[DIPLOMA].inside], ['PDF', true, true]);
   assert.match(seen[DIPLOMA].says, /PDF, 3 стр\.$/);

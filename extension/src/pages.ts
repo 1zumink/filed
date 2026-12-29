@@ -1,12 +1,12 @@
 // Страницы будущего PDF: порядок меняется мышкой и кнопками.
 import type { DocumentView } from './client';
 import { h } from './dom';
+import { draggable, land, PAGE } from './drag';
 import { Thumb } from './thumbs';
 
 export interface PageRef { id: string; page: number }
 export type PartView = NonNullable<DocumentView['parts']>[number];
 
-const DRAG = 'application/x-prolezet-page';
 const key = (p: PageRef) => `${p.id}:${p.page}`;
 const natural = (parts: PartView[]): PageRef[] => parts.flatMap((d) => Array.from({ length: d.pages ?? 1 }, (_, i) => ({ id: d.id, page: i + 1 })));
 
@@ -46,18 +46,20 @@ export class PageOrder {
       const tile = h('li', { className: 'tile', title: name, data: { page: name } }, thumb.el, h('span', { className: 'name' }, name),
         !single && h('span', { className: 'shifts' }, shift(-1, '←', 'Раньше'), h('b', {}, String(i + 1)), shift(1, '→', 'Позже')));
       if (!single) {
-        tile.draggable = true;
-        tile.ondragstart = (e) => { e.stopPropagation(); e.dataTransfer!.setData(DRAG, String(i)); e.dataTransfer!.effectAllowed = 'move'; };
-        tile.ondragover = (e) => { if (!e.dataTransfer!.types.includes(DRAG)) return; e.preventDefault(); e.stopPropagation(); tile.classList.add('over'); };
+        draggable(tile, PAGE, String(i));
+        tile.ondragover = (e) => { if (!e.dataTransfer!.types.includes(PAGE)) return; e.preventDefault(); e.stopPropagation(); tile.classList.add('over'); };
         tile.ondragleave = () => tile.classList.remove('over');
         tile.ondrop = (e) => {
-          const from = e.dataTransfer!.getData(DRAG);
+          const from = e.dataTransfer!.getData(PAGE);
           tile.classList.remove('over');
           if (!from) return;
           e.preventDefault();
           e.stopPropagation();
+          if (Number(from) === i) return;
+          const row = tile.closest('.row')!;
           this.move(Number(from), i);
           repaint();
+          void land(() => row.querySelector<HTMLElement>(`.tile:nth-child(${i + 1}) .thumb`));
         };
       }
       return tile;
