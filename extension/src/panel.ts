@@ -1,6 +1,8 @@
 import type { DocumentView, FieldView, SetView } from './client';
 import { h, Part } from './dom';
 import { loadFont } from './fonts';
+import { Library, LIBRARY_CSS } from './library';
+import { resizable } from './resize';
 import { plural, size } from './format';
 import { draggable, dropTarget, mover, Row } from './row';
 import { docsOf, stampOf, type Session, type State } from './session';
@@ -17,6 +19,9 @@ export class Panel {
   private readonly rows = new Map<string, Row>();
   private open = false;
   private naming = false;
+  /** Вместо формы показываем список комплектов. */
+  private browsing = false;
+  onclose = () => {};
   /** Первую отрисовку готового комплекта не анимируем: человек этого уже не ждёт. */
   private seen: string | null = null;
   private pickFor: { key: string; replace: boolean } | null = null;
@@ -32,21 +37,32 @@ export class Panel {
   private readonly input = h('input', { type: 'file', multiple: true, hidden: true, data: { role: 'files' } });
   private readonly head = new Part(h('div', { role: 'status' }));
   private readonly notice = new Part(h('div', { className: 'solid notice', role: 'alert' }));
-  private readonly list = h('div');
+  private readonly list = h('div', { className: 'rows' });
   private readonly loose = new Part(h('div', { className: 'solid loose' }));
   private readonly surplus = new Part(h('div', { className: 'solid surplus' }));
   private readonly saved = new Part(h('div', { className: 'solid saved' }));
   private readonly foot = new Part(h('div', { className: 'solid foot' }));
+  private readonly library = new Library({
+    take: () => (this.session.state.fields.length ? (id) => this.take(id) : null),
+    here: location.origin + location.pathname,
+    replaces: () => !!this.session.state.set?.documents.length,
+    changed: () => void this.session.refresh(),
+    fail: (error) => void this.session.complain(error),
+  });
+  private readonly back = h('div', { className: 'solid foot' }, h('button', { className: 'main', textContent: 'Назад к форме', data: { act: 'back' }, onclick: () => this.browse(false) }));
+  private readonly shelf = h('div', { className: 'scroll solid shelf' }, this.library.el);
+  private readonly work = h('div', { className: 'scroll' }, this.loose.el, this.saved.el, this.list, this.surplus.el, h('div', { className: 'solid fill' }));
   private readonly panel = h('section', { className: 'panel', ariaLabel: 'Пролезет', hidden: true },
     h('div', { className: 'solid head' }, this.head.el, h('button', { className: 'close', ariaLabel: 'Свернуть', data: { act: 'close' }, onclick: () => this.toggle(false) })),
-    this.notice.el, h('div', { className: 'scroll' }, this.loose.el, this.list, this.surplus.el, this.saved.el), this.foot.el, this.input);
+    this.notice.el, this.work, this.shelf, this.foot.el, this.back, this.input);
 
   constructor(session: Session) {
     this.session = session;
     // Готовый объект стилей CSP страницы не трогает, в отличие от тега <style>.
     const css = new CSSStyleSheet();
-    css.replaceSync(PANEL_CSS + VIEWER_CSS);
+    css.replaceSync(PANEL_CSS + LIBRARY_CSS + VIEWER_CSS);
     this.root.adoptedStyleSheets = [css];
+    this.panel.append(...resizable(this.panel));
     this.root.append(this.launcher, this.panel, this.viewer.el);
     this.input.onchange = () => {
       const chosen = [...(this.input.files ?? [])];
@@ -57,7 +73,9 @@ export class Panel {
     this.panel.addEventListener('keydown', (e) => {
       // Горячие клавиши сайта не должны ловить то, что печатают у нас.
       e.stopPropagation();
-      if (e.key === 'Escape') this.toggle(false);
+      if (e.key !== 'Escape') return;
+      if (this.browsing && this.session.state.fields.length) this.browse(false);
+      else void this.toggle(false);
     });
     dropTarget(this.loose.el, (id) => void session.move(id, null), (dropped) => void session.add(dropped));
     this.panel.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); this.panel.classList.add('dropping'); } });
@@ -66,14 +84,42 @@ export class Panel {
     this.panel.addEventListener('drop', () => this.panel.classList.remove('dropping'), true);
   }
 
-  private toggle(open: boolean) {
+  get isOpen() { return this.open; }
+
+  /** Нажали на значок расширения. Формы на странице нет: показываем комплекты. */
+  async show() {
+    if (!this.open) await this.toggle(true);
+    if (!this.session.state.fields.length) this.browse(true);
+  }
+
+  /** Страницу открыли ради комплекта: человек уже выбрал его, второй раз не спрашиваем. */
+  async arrive(from: string) {
+    await this.toggle(true);
+    if (!this.session.state.offline) this.take(from);
+  }
+
+  private take(id: string) {
+    this.browse(false);
+    void this.session.take(id);
+  }
+
+  private browse(on: boolean) {
+    this.browsing = on;
+    if (on) void this.library.load();
+    this.render(this.session.state);
+    this.root.querySelector<HTMLElement>(on ? '[data-act=back]' : '[data-focus=sets]')?.focus({ preventScroll: true });
+  }
+
+  private async toggle(open: boolean) {
     this.open = open;
+    this.browsing = false;
     if (open) loadFont();
     this.launcher.hidden = open;
     this.panel.hidden = !open;
     this.render(this.session.state);
-    if (open) void this.session.open();
     this.root.querySelector<HTMLElement>(open ? '.close' : '.launcher')?.focus({ preventScroll: true });
+    if (!open) this.onclose();
+    else if (this.session.state.fields.length) await this.session.open();
   }
 
   private pick(fieldKey: string | null, replace = false) {
@@ -85,6 +131,9 @@ export class Panel {
   render(state: State) {
     if (!this.open) return;
     const { set } = state;
+    this.work.hidden = this.browsing;
+    this.shelf.hidden = !this.browsing;
+    this.back.hidden = !this.browsing || !state.fields.length;
     this.head.update(this.title(state), () => { const [title, sub] = this.title(state); return [h('h2', {}, title), sub && h('p', {}, sub)]; });
     this.renderNotice(state);
     this.renderRows(state);
@@ -98,10 +147,10 @@ export class Panel {
     this.surplus.update([extra, set?.fields.map((f) => f.key)], () => [h('h3', {}, 'Лишние'), h('p', {}, 'В этой форме для них нет поля.'),
 ...extra.map((d) => this.card(d, set!.fields))]);
 
-    const offer = set && !set.documents.length && !state.busy ? state.saved : [];
+    const offer = set && !set.documents.length && !state.busy ? state.saved.slice(0, 2) : [];
     this.saved.el.hidden = !offer.length;
     this.saved.update(offer, () => [h('h3', {}, 'Или возьми сохранённый комплект'),
-      ...offer.map((s) => h('button', { data: { act: 'reuse' }, onclick: () => void this.session.reuse(s.id) }, s.name ?? s.title, h('span', {}, `${s.documents.length} ${files(s.documents.length)}`)))]);
+      ...offer.map((s) => h('button', { data: { act: 'reuse' }, onclick: () => this.take(s.id) }, s.name ?? s.title, h('span', {}, `${s.documents.length} ${files(s.documents.length)}`)))]);
     this.renderFoot(state);
     this.viewer.refresh(ordered(set));
   }
@@ -130,6 +179,7 @@ export class Panel {
     const { set, fields, busy, offline } = state;
     if (offline) return ['Сервер не запущен', 'Без него сжимать нечем. Документы на месте'];
     if (busy) return [`${busy}…`];
+    if (this.browsing) return ['Мои комплекты', 'Лежат только на этом компьютере'];
     if (!set) return fields.length ? ['Смотрю на форму…'] : ['Полей не нашёл', 'На этой странице некуда прикладывать файлы'];
     const total = set.fields.length;
     if (!set.documents.length) return ['Кидай всю пачку', `В форме ${total} ${plural(total, 'поле', 'поля', 'полей')}. Разложу файлы и ужму каждый под своё`];
@@ -154,7 +204,7 @@ export class Panel {
   private renderNotice({ error, offline }: State) {
     this.notice.el.hidden = !error && !offline;
     this.notice.update([error, offline], () => [offline
-      ? h('div', {}, 'Запусти его в папке проекта:', h('code', {}, 'docker compose up -d'), h('button', { className: 'link', textContent: 'Проверить снова', onclick: () => void this.session.open() }))
+      ? h('div', {}, 'Запусти его в папке проекта:', h('code', {}, 'docker compose up -d'), h('button', { className: 'link', textContent: 'Проверить снова', onclick: () => void this.session.open().then(() => { if (this.browsing) return this.library.load(); }) }))
       : h('div', {}, error)]);
   }
 
@@ -181,7 +231,7 @@ export class Panel {
 
   private renderFoot(state: State) {
     const { set, busy, offline } = state;
-    this.foot.el.hidden = !set;
+    this.foot.el.hidden = !set || this.browsing;
     if (!set) return;
     const blocked = !!busy || offline;
     const has = set.documents.length > 0;
@@ -191,7 +241,7 @@ export class Panel {
     const again = placed > 0 && placed === set.ready;
     this.foot.update([again, set.id, set.ready, set.readyFiles, set.working, set.name, has, blocked, this.naming], () => {
       if (!has) return [h('button', { className: 'main', textContent: 'Выбрать файлы', disabled: blocked, onclick: () => this.pick(null), data: { focus: 'pick' } }),
-        h('div', { className: 'side' }, h('button', { className: 'link', textContent: 'Мои комплекты', onclick: () => this.session.openSets() }))];
+        h('div', { className: 'side' }, h('button', { className: 'link', textContent: 'Мои комплекты', data: { act: 'sets', focus: 'sets' }, onclick: () => this.browse(true) }))];
       const name = h('input', { type: 'text', value: document.title.slice(0, 60), maxLength: 120, ariaLabel: 'Название комплекта', data: { focus: 'name' } });
       return [
         h('button', { className: 'main', textContent: again ? 'Вставить ещё раз' : !set.readyFiles ? 'Пока вставлять нечего' : all ? 'Вставить всё' : `Вставить ${set.readyFiles} ${files(set.readyFiles)}`, disabled: blocked || set.working || !set.readyFiles, onclick: () => void this.session.insertAll(), data: { act: 'insert', focus: 'insert' } }),
@@ -201,7 +251,7 @@ export class Panel {
           h('button', { className: 'link', textContent: 'Добавить файлы', disabled: blocked, onclick: () => this.pick(null), data: { focus: 'pick' } }),
           set.saved ? h('span', {}, `Сохранён: ${set.name}`) : !this.naming && h('button', { className: 'link', textContent: 'Сохранить комплект', disabled: blocked, data: { act: 'name', focus: 'name' }, onclick: () => { this.naming = true; repaint(); } }),
           h('button', { className: 'link', textContent: 'Начать заново', disabled: blocked, onclick: () => { this.naming = false; void this.session.clear(); } }),
-          h('button', { className: 'link', textContent: 'Мои комплекты', onclick: () => this.session.openSets() })),
+          h('button', { className: 'link', textContent: 'Мои комплекты', data: { act: 'sets', focus: 'sets' }, onclick: () => this.browse(true) })),
       ];
     });
   }

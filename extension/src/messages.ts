@@ -3,7 +3,13 @@ export type Request =
   | { type: 'upload'; id: string; path: string; name: string; index: number; total: number; chunk: string }
   | { type: 'download'; path: string; from: number }
   | { type: 'thumb'; path: string }
-  | { type: 'open-sets' };
+  /** Открыть форму в новой вкладке. from: комплект, который панель там сразу возьмёт. */
+  | { type: 'open-form'; url: string; from: string | null }
+  /** Нас открыли с комплектом? Ответ: его номер или null. */
+  | { type: 'claim' };
+
+/** Нажали на значок расширения: панель открывается на этой же странице. */
+export const SHOW = 'show';
 
 export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; offline: boolean; status?: number; error: string };
 

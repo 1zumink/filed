@@ -1,5 +1,5 @@
 // Только service worker ходит на локальный сервер: у страницы это запретят CSP и правила браузера.
-import { CHUNK, fromBase64, toBase64, type Reply, type Request } from './messages';
+import { CHUNK, fromBase64, SHOW, toBase64, type Reply, type Request } from './messages';
 
 declare const API: string;
 
@@ -14,7 +14,30 @@ async function call(path: string, init: RequestInit = {}): Promise<Response> {
   return response;
 }
 
-async function handle(request: Request): Promise<unknown> {
+/** Какой комплект ждёт какая вкладка. Лежит в памяти браузера: сам service worker может уснуть, пока форма грузится. */
+let opening: Promise<unknown> = Promise.resolve();
+const waiting = (tab: number) => `tab:${tab}`;
+async function openForm(url: string, from: string | null) {
+  if (!/^https?:/.test(url)) throw new Error('Адрес формы не сохранился');
+  const tab = await chrome.tabs.create({ url });
+  if (from && tab.id !== undefined) await chrome.storage.session.set({ [waiting(tab.id)]: { from, host: new URL(url).hostname } });
+}
+async function claim({ tab, url }: chrome.runtime.MessageSender): Promise<string | null> {
+  // Страница могла загрузиться раньше, чем мы записали, что её ждёт.
+  await opening.catch(() => {});
+  if (tab?.id === undefined || !url) return null;
+  const key = waiting(tab.id);
+  const wait = (await chrome.storage.session.get(key))[key] as { from: string; host: string } | undefined;
+  if (!wait) return null;
+  // Человек мог уйти в этой вкладке на другой сайт: туда документы не несём.
+  const host = new URL(url).hostname;
+  if (host !== wait.host && !host.endsWith(`.${wait.host}`) && !wait.host.endsWith(`.${host}`)) return null;
+  await chrome.storage.session.remove(key);
+  return wait.from;
+}
+chrome.tabs.onRemoved.addListener((tab) => void chrome.storage.session.remove(waiting(tab)));
+
+async function handle(request: Request, sender: chrome.runtime.MessageSender): Promise<unknown> {
   switch (request.type) {
     case 'api':
       return (await call(request.path, {
@@ -38,19 +61,23 @@ async function handle(request: Request): Promise<unknown> {
       const response = await call(`${request.path}${request.path.includes('?') ? '&' : '?'}from=${request.from}&length=${CHUNK}`);
       return { total: Number(response.headers.get('x-total')), chunk: toBase64(new Uint8Array(await response.arrayBuffer())) };
     }
-    case 'open-sets':
-      return void (await openSets());
+    case 'open-form':
+      return void (await (opening = openForm(request.url, request.from)));
+    case 'claim':
+      return claim(sender);
     case 'thumb':
       return `data:image/webp;base64,${toBase64(new Uint8Array(await (await call(request.path)).arrayBuffer()))}`;
   }
 }
 
-const openSets = () => chrome.tabs.create({ url: chrome.runtime.getURL('sets.html') });
-chrome.action.onClicked.addListener(() => void openSets());
+/** Панель открывается на текущей странице. На служебных страницах Chrome её быть не может, там показываем отдельную. */
+chrome.action.onClicked.addListener((tab) => {
+  void chrome.tabs.sendMessage(tab.id ?? -1, SHOW).catch(() => chrome.tabs.create({ url: chrome.runtime.getURL('sets.html') }));
+});
 
 chrome.runtime.onMessage.addListener((request: Request, sender, respond: (reply: Reply) => void) => {
   if (sender.id !== chrome.runtime.id) return;
-  handle(request).then(
+  handle(request, sender).then(
     (data) => respond({ ok: true, data }),
     (error) => respond({
       ok: false,

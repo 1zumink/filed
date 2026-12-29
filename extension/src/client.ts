@@ -72,7 +72,8 @@ export const api = {
   inserted: (id: string, results: Record<string, string>) => post(`/api/sets/${id}/inserted`, { results }),
   removeDocument: (documentId: string) => send<SetView>({ type: 'api', method: 'DELETE', path: `/api/documents/${documentId}` }),
   removeEverything: () => send<unknown>({ type: 'api', method: 'DELETE', path: '/api/everything' }),
-  openSets: () => send<unknown>({ type: 'open-sets' }),
+  openForm: (url: string, from: string | null) => send<unknown>({ type: 'open-form', url, from }),
+  claim: () => send<string | null>({ type: 'claim' }),
   removeSet: (id: string) => send<unknown>({ type: 'api', method: 'DELETE', path: `/api/sets/${id}` }),
   thumb: (documentId: string, of: Side, page = 1) => send<string>({ type: 'thumb', path: `/api/documents/${documentId}/thumb/${of}${page > 1 ? `?page=${page}` : ''}` }),
 

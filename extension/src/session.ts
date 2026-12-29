@@ -154,11 +154,30 @@ export class Session {
     return api.move(documentId, fieldKey);
   }
 
-  openSets() { void api.openSets(); }
-
-  reuse(from: string) {
-    return this.guard('Достаю комплект', async () => this.show(await api.reuse(await this.ensureSet(), from)));
+  /** Комплект встаёт вместо того, что сейчас в панели. Прежний черновик выбрасываем, только когда новый уже на месте. */
+  take(from: string) {
+    return this.guard('Достаю комплект', async () => {
+      const old = this.state.set;
+      if (!old?.documents.length) return this.show(await api.reuse(await this.ensureSet(), from));
+      const fresh = await api.create(this.state.fields);
+      let taken: SetView;
+      try { taken = await api.reuse(fresh.id, from); } catch (error) { await api.removeSet(fresh.id).catch(() => {}); throw error; }
+      this.patch({ inserts: {} });
+      this.show(taken);
+      if (!old.saved && !old.insertedAt) await api.removeSet(old.id).catch(() => {});
+    });
   }
+
+  /** В списке что-то удалили: возможно, и тот комплект, что сейчас открыт. */
+  refresh() {
+    return this.guard(null, async () => {
+      this.patch({ saved: (await api.sets()).filter((s) => s.saved) });
+      if (this.state.set) await this.renewIfGone();
+    });
+  }
+
+  /** Список комплектов не загрузился или не поддался: говорим об этом там же, где обо всём остальном. */
+  complain(error: unknown) { return this.report(error); }
   /** К тем файлам, что уже лежат в поле. Если их стало несколько, панель спросит, что с ними делать. */
   place(documentId: string, fieldKey: string) { return this.guard(null, async () => this.show(await api.place(this.state.set!.id, fieldKey, [documentId]))); }
   join(fieldKey: string, pages: PageRef[], allowUnsign: boolean) {

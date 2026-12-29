@@ -17,7 +17,11 @@ const inForm = (page, id) => page.$eval(`#${id}`, (el) => ({ files: [...el.files
 /** Выбор файлов для поля кнопкой, как это делает человек без мыши. */
 async function choose(page, key, ...names) {
   await page.focus(row(key, ' [data-focus^=pick]'));
-  const [chooser] = await Promise.all([page.waitForFileChooser(), page.keyboard.press('Enter')]);
+  // Перехват окна выбора включается в Chrome не мгновенно: слишком быстрый Enter открыл бы настоящее окно.
+  const waiting = page.waitForFileChooser({ timeout: 8000 });
+  await wait(200);
+  await page.keyboard.press('Enter');
+  const chooser = await waiting;
   await chooser.accept(names.map((n) => join(samples, n)));
 }
 async function start(...names) {

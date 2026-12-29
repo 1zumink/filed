@@ -34,7 +34,7 @@ export const PANEL_CSS = `
   .launcher .cut i { position: absolute; left: 16px; top: 13px; width: 17px; height: 24px; border-radius: 2px; box-shadow: 0 0 0 60px var(--sheet), inset 0 2px 0 var(--edge), inset 0 0 0 1px var(--edge); }
   .launcher .word { background: var(--sheet); display: flex; align-items: center; padding: 0 18px 0 4px; margin-left: -1px; }
 
-  .panel { width: min(400px, calc(100vw - 32px)); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
+  .panel { position: relative; width: min(var(--w, 400px), calc(100vw - 32px)); height: var(--h, auto); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 10px; overflow: hidden;
     box-shadow: 0 12px 32px #0004; transform-origin: bottom right; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
   @starting-style { .panel { opacity: 0; transform: scale(.97); } }
   .solid { background: var(--sheet); }
@@ -47,6 +47,17 @@ export const PANEL_CSS = `
   .notice code { display: block; font: 14px ui-monospace, monospace; margin: 6px 0; user-select: all; } .notice :focus-visible { outline-color: #fff; }
 
   .scroll { overflow: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; scrollbar-color: var(--edge) var(--sheet); }
+
+  .scroll { flex: 1 1 auto; display: flex; flex-direction: column; container-type: inline-size; } .scroll > * { flex: none; } .scroll > .fill { flex: 1 0 0; margin-top: -1px; }
+  .shelf { padding: 0 24px 20px; }
+  .rows { display: grid; }
+  /* Панель растянули: поля встают в две колонки, последнее нечётное занимает обе. */
+  @container (min-width: 680px) { .rows { grid-template-columns: 1fr 1fr; } .rows > :nth-child(even) { margin-left: -1px; } .rows > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+
+  .grip { position: absolute; z-index: 3; touch-action: none; }
+  .grip.left { left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; } .grip.top { top: 0; left: 0; right: 0; height: 8px; cursor: ns-resize; }
+  .grip.corner { left: 0; top: 0; width: 24px; height: 24px; cursor: nwse-resize; }
+  .grip.corner::before { content: ''; position: absolute; left: 7px; top: 7px; width: 9px; height: 9px; border: solid var(--ink); border-width: 2px 0 0 2px; border-top-left-radius: 3px; }
 
   .row { --band: 138px; position: relative; display: grid; grid-template-columns: 146px 1fr; align-items: center; margin-top: -1px; }
   .sheet { position: absolute; inset: 0; overflow: hidden; }
