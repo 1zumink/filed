@@ -2,9 +2,11 @@ import type { DocumentView, FieldView, SetView } from './client';
 import { h, Part } from './dom';
 import { loadFont } from './fonts';
 import { plural, size } from './format';
-import { draggable, dropTarget, mover, Row, scaleFor } from './row';
+import { draggable, dropTarget, mover, Row } from './row';
 import type { Session, State } from './session';
 import { PANEL_CSS } from './style';
+import { Thumb } from './thumbs';
+import { VIEWER_CSS, ViewerWindow, type Viewed } from './viewer';
 
 const files = (n: number) => plural(n, 'файл', 'файла', 'файлов');
 
@@ -18,6 +20,12 @@ export class Panel {
   /** Первую отрисовку готового комплекта не анимируем: человек этого уже не ждёт. */
   private seen: string | null = null;
   private pickFor: string | null = null;
+
+  private readonly viewer = new ViewerWindow({
+    thumb: (id) => this.panel.querySelector<HTMLElement>(`[data-thumb="${id}"]`),
+    retry: () => void this.session.open(),
+  });
+  private readonly view = (documentId: string) => this.viewer.open(documentId, ordered(this.session.state.set));
 
   private readonly launcher = h('button', { className: 'launcher', data: { act: 'open' }, onclick: () => this.toggle(true) },
     h('span', { className: 'cut' }, h('i')), h('span', { className: 'word' }, 'Собрать комплект'));
@@ -37,9 +45,9 @@ export class Panel {
     this.session = session;
     // Готовый объект стилей CSP страницы не трогает, в отличие от тега <style>.
     const css = new CSSStyleSheet();
-    css.replaceSync(PANEL_CSS);
+    css.replaceSync(PANEL_CSS + VIEWER_CSS);
     this.root.adoptedStyleSheets = [css];
-    this.root.append(this.launcher, this.panel);
+    this.root.append(this.launcher, this.panel, this.viewer.el);
     this.input.onchange = () => {
       const chosen = [...(this.input.files ?? [])];
       this.input.value = '';
@@ -88,32 +96,32 @@ export class Panel {
     const extra = set?.documents.filter((d) => d.surplus) ?? [];
     this.surplus.el.hidden = !extra.length;
     this.surplus.update([extra, set?.fields.map((f) => f.key)], () => [h('h3', {}, 'Лишние'), h('p', {}, 'В этой форме для них нет поля.'),
-      ...extra.map((d) => h('div', { className: 'spare' }, h('span', { title: d.name }, d.name), mover(d, set!.fields, this.session, '')))]);
+...extra.map((d) => this.card(d, set!.fields))]);
 
     const offer = set && !set.documents.length && !state.busy ? state.saved : [];
     this.saved.el.hidden = !offer.length;
     this.saved.update(offer, () => [h('h3', {}, 'Или возьми сохранённый комплект'),
       ...offer.map((s) => h('button', { data: { act: 'reuse' }, onclick: () => void this.session.reuse(s.id) }, s.name ?? s.title, h('span', {}, `${s.documents.length} ${files(s.documents.length)}`)))]);
     this.renderFoot(state);
+    this.viewer.refresh(ordered(set));
   }
 
   private renderRows(state: State) {
     const { set } = state;
     if (!set) { this.rows.clear(); this.list.replaceChildren(); this.seen = null; return; }
-    const scale = scaleFor(set.fields);
     const animate = this.seen === set.id;
     this.seen = set.id;
     for (const [key, row] of this.rows) if (!set.fields.some((f) => f.key === key)) { row.el.remove(); this.rows.delete(key); }
     for (const field of set.fields) {
       let row = this.rows.get(field.key);
       if (!row) {
-        row = new Row(this.session, (key) => this.pick(key), () => this.render(this.session.state));
+        row = new Row(this.session, (key) => this.pick(key), this.view, () => this.render(this.session.state));
         this.rows.set(field.key, row);
         this.list.append(row.el);
       }
       const doc = set.documents.find((d) => d.id === field.documentId);
       const mark = state.inserts[field.key];
-      row.update(field, doc, set.fields, scale, mark && doc && mark.stamp === stampOf(doc) ? mark : undefined, set.documents.length > 0 && !state.busy, animate);
+      row.update(field, doc, set.fields, mark && doc && mark.stamp === stampOf(doc) ? mark : undefined, set.documents.length > 0 && !state.busy, animate);
     }
   }
 
@@ -150,12 +158,14 @@ export class Panel {
 
   private card(doc: DocumentView, fields: FieldView[]) {
     const hint = fields.find((f) => f.key === doc.suggestion);
-    const el = h('div', { className: 'card', data: { loose: doc.name } }, h('b', {}, doc.name), `, ${size(doc.size)}`,
-      doc.problem ? h('p', { className: 'hint' }, `${doc.problem.text}.`) : h('p', { className: 'hint' }, hint ? `Похоже на «${hint.label}», но не уверен` : 'По имени не понять, что это'),
+    const why = doc.problem ? `${doc.problem.text}.` : hint ? `Похоже на «${hint.label}», но не уверен` : doc.surplus ? '' : 'По имени не понять, что это';
+    const el = h('div', { className: 'card', data: { loose: doc.name } }, new Thumb(doc, this.view).el, h('div', {},
+      h('b', {}, doc.name), `, ${size(doc.size)}`,
+      why && h('p', { className: 'hint' }, why),
       !doc.problem && mover(doc, fields, this.session, 'Куда'),
       h('div', { className: 'acts' },
         hint && !doc.problem && h('button', { className: 'link', textContent: 'Да, туда', onclick: () => void this.session.move(doc.id, hint.key) }),
-        h('button', { className: 'link', textContent: 'Убрать', onclick: () => void this.session.remove(doc.id) })));
+        h('button', { className: 'link', textContent: 'Убрать', onclick: () => void this.session.remove(doc.id) }))));
     if (!doc.problem) draggable(el, doc);
     return el;
   }
@@ -196,3 +206,12 @@ export class Panel {
 }
 
 export const stampOf = (doc: DocumentView) => `${doc.id}:${doc.job?.result?.size ?? ''}`;
+
+/** Порядок просмотра как в панели: сначала поля сверху вниз, потом неразложенные и лишние. */
+function ordered(set: SetView | null): Viewed[] {
+  if (!set) return [];
+  const label = (d: DocumentView) => set.fields.find((f) => f.key === d.fieldKey)?.label ?? null;
+  const placed = set.fields.map((f) => set.documents.find((d) => d.id === f.documentId)).filter((d) => !!d);
+  const rest = set.documents.filter((d) => !d.fieldKey);
+  return [...placed, ...rest.filter((d) => !d.surplus), ...rest.filter((d) => d.surplus)].map((doc) => ({ doc, field: label(doc) }));
+}

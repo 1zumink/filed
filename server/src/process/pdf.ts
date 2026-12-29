@@ -97,11 +97,21 @@ export async function fitPdf(input: Uint8Array, maxBytes: number, options: GsOpt
   });
 }
 
-export async function renderPage(input: Uint8Array, dpi: number, options: GsOptions): Promise<Buffer> {
+/** Размеры страниц в пунктах, как их увидит человек: с обрезкой и поворотом. */
+export async function pageSizes(input: Uint8Array): Promise<{ width: number; height: number }[]> {
+  const pdf = await PDFDocument.load(input, { ignoreEncryption: true, updateMetadata: false });
+  return pdf.getPages().map((page) => {
+    const { width, height } = page.getCropBox();
+    return page.getRotation().angle % 180 ? { width: height, height: width } : { width, height };
+  });
+}
+
+/** PNG без потерь: что видно на нём, то и есть в файле. */
+export async function renderPage(input: Uint8Array, dpi: number, options: GsOptions, page = 1): Promise<Buffer> {
   return withFiles(input, async (source, output) => {
     await runGs([
       '-sDEVICE=png16m', `-r${dpi}`, '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4',
-      '-dFirstPage=1', '-dLastPage=1', `-sOutputFile=${output}`, source,
+      '-dUseCropBox', `-dFirstPage=${page}`, `-dLastPage=${page}`, `-sOutputFile=${output}`, source,
     ], options);
     return readFile(output);
   });

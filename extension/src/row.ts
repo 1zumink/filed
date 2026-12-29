@@ -2,24 +2,14 @@ import type { DocumentView, FieldView } from './client';
 import { h, Part } from './dom';
 import { rule, size } from './format';
 import type { InsertMark, Session } from './session';
-import { paper } from './thumbs';
+import { Thumb } from './thumbs';
 
 const SHRINK_MS = 560;
+/** Пока файл не ужат, лист больше дырки. */
+const BIG = 1.24;
 const RETRY = new Set(['timeout', 'gs_start', 'gs_killed', 'internal', 'crashed']);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export const DRAG = 'application/x-prolezet-document';
-
-export interface Scale { k: number }
-
-/** Одна мерка на всю форму: площадь дырки это лимит, площадь листа это вес файла. */
-export function scaleFor(fields: FieldView[]): Scale {
-  const largest = Math.max(0.5, ...fields.map((f) => (f.maxBytes ?? 0) / 1e6));
-  return { k: Math.min(62, 88 / Math.sqrt(largest)) };
-}
-const sheetSize = (bytes: number, { k }: Scale, min: number, max: number) => {
-  const side = Math.min(max, Math.max(min, Math.sqrt(bytes / 1e6) * k));
-  return { w: Math.round(side * 0.85), h: Math.round(side * 1.18) };
-};
 
 export function mover(doc: DocumentView, fields: FieldView[], session: Session, label = 'Поле') {
   const select = h('select', { ariaLabel: `Куда положить ${doc.name}`, data: { focus: `move-${doc.id}` } },
@@ -50,38 +40,37 @@ export function dropTarget(el: HTMLElement, onDocument: (id: string) => void, on
   });
 }
 
+const at = (scale: number, turn = 0) => `translate(-50%, -50%) scale(${scale}) rotate(${turn}deg)`;
+
 export class Row {
   readonly el = h('div', { className: 'row' });
   private readonly sheet = h('div', { className: 'sheet' });
   private readonly text = new Part(h('div', { className: 'text' }));
   private readonly more = new Part(h('div', { className: 'more', hidden: true }));
-  private doc: { id: string; el: HTMLElement; phase: 'above' | 'falling' | 'in' | 'stuck' } | null = null;
+  private doc: { id: string; thumb: Thumb; phase: 'above' | 'falling' | 'in' | 'stuck' } | null = null;
   private expanded = false;
   private field!: FieldView;
   private readonly session: Session;
   private readonly pick: (fieldKey: string) => void;
   private readonly repaint: () => void;
+  private readonly view: (documentId: string) => void;
 
-  constructor(session: Session, pick: (fieldKey: string) => void, repaint: () => void) {
+  constructor(session: Session, pick: (fieldKey: string) => void, view: (documentId: string) => void, repaint: () => void) {
     this.session = session;
     this.pick = pick;
+    this.view = view;
     this.repaint = repaint;
     this.sheet.append(h('div', { className: 'hole' }));
     this.el.append(this.sheet, this.text.el, this.more.el);
     dropTarget(this.el, (id) => void session.move(id, this.field.key), (files) => void session.add(files, this.field.key));
   }
 
-  update(field: FieldView, doc: DocumentView | undefined, fields: FieldView[], scale: Scale, mark: InsertMark | undefined, started: boolean, animate: boolean) {
+  update(field: FieldView, doc: DocumentView | undefined, fields: FieldView[], mark: InsertMark | undefined, started: boolean, animate: boolean) {
     this.field = field;
-    const unknown = field.maxBytes === null;
-    const hole = unknown ? { w: 48, h: 66 } : sheetSize(field.maxBytes!, scale, 24, 92);
-    this.el.style.setProperty('--w', `${hole.w}px`);
-    this.el.style.setProperty('--h', `${hole.h}px`);
-    this.el.style.setProperty('--band', `${Math.max(78, hole.h + 24)}px`);
-    this.el.classList.toggle('unknown', unknown);
+    this.el.classList.toggle('unknown', field.maxBytes === null);
     this.el.dataset.field = field.key;
     this.el.dataset.status = doc?.job?.status ?? 'empty';
-    this.place(doc, hole, scale, animate);
+    this.place(doc, animate);
     if (!doc) this.expanded = false;
     this.text.update([field, doc, mark, started, this.expanded], () => this.lines(field, doc, mark, started));
     this.more.el.hidden = !this.expanded;
@@ -91,69 +80,63 @@ export class Row {
 
   // ---------- лист и дырка ----------
 
-  private place(doc: DocumentView | undefined, hole: { w: number; h: number }, scale: Scale, animate: boolean) {
-    if (!doc) { this.doc?.el.remove(); this.doc = null; return; }
-    if (this.doc && this.doc.id !== doc.id) { this.doc.el.remove(); this.doc = null; }
-
-    const source = sheetSize(doc.size, scale, 12, 122);
+  private place(doc: DocumentView | undefined, animate: boolean) {
+    if (this.doc && this.doc.id !== doc?.id) { this.doc.thumb.el.remove(); this.doc = null; }
+    if (!doc) return;
     const status = doc.job?.status;
     if (!this.doc) {
-      const el = h('div', { className: 'doc above', title: doc.name });
-      draggable(el, doc);
-      this.doc = { id: doc.id, el, phase: 'above' };
-      if (status === 'done' && !animate) return this.settle(doc, hole, scale);
-      this.lay(el, source, doc);
-      this.el.append(el);
+      const thumb = new Thumb(doc, this.view);
+      draggable(thumb.el, doc);
+      this.doc = { id: doc.id, thumb, phase: 'above' };
+      if (status === 'done' && !animate) return this.settle();
+      this.lift(BIG);
     }
-    const { el } = this.doc;
+    const { thumb } = this.doc;
+    thumb.update(doc);
     const working = status === 'queued' || status === 'running';
-    el.classList.toggle('work', working);
 
     if (working && this.doc.phase !== 'above') {
-      // Файл пересчитывают: лист снова сверху в полный размер.
+      // Файл пересчитывают: лист снова сверху и больше дырки.
       this.doc.phase = 'above';
-      el.className = 'doc above work';
-      this.lay(el, source, doc);
-      this.el.append(el);
+      this.lift(BIG);
     } else if (status === 'failed' && this.doc.phase !== 'stuck') {
       this.doc.phase = 'stuck';
-      // Застрял: чуть больше дырки, но соседей не закрывает.
-      this.lay(el, { w: Math.round(hole.w * 1.22), h: Math.round(hole.h * 1.14) }, doc);
-      el.style.transform = 'translate(-50%, -50%) rotate(-4deg)';
-      this.el.append(el);
-    } else if (status === 'done' && this.doc.phase !== 'in' && this.doc.phase !== 'falling') {
-      if (calm.matches) return this.settle(doc, hole, scale);
+      this.lift(1.1, -4);
+    } else if (status === 'done' && (this.doc.phase === 'above' || this.doc.phase === 'stuck')) {
+      if (calm.matches) return this.settle();
       this.doc.phase = 'falling';
-      const target = this.inside(doc, hole, scale);
       const current = this.doc;
-      const fall = el.animate(
-        [{ transform: 'translate(-50%, -50%)' }, { transform: `translate(-50%, -50%) scale(${target.w / el.offsetWidth || 1})` }],
-        { duration: SHRINK_MS, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'forwards' },
-      );
-      const land = () => { if (this.doc === current && current.phase === 'falling') { fall.cancel(); this.settle(doc, hole, scale); } };
+      const fall = thumb.el.animate([{ transform: thumb.el.style.transform }, { transform: at(1) }], { duration: SHRINK_MS, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'forwards' });
+      const land = () => { if (this.doc === current && current.phase === 'falling') { fall.cancel(); this.settle(); } };
       fall.finished.then(land, () => {});
       // Во вкладке на заднем плане анимация может замереть.
       setTimeout(land, SHRINK_MS + 200);
     }
+    thumb.el.classList.toggle('work', working);
   }
 
-  private inside(doc: DocumentView, hole: { w: number; h: number }, scale: Scale) {
-    const own = sheetSize(doc.job!.result!.size, scale, 12, 122);
-    const k = Math.min(1, (hole.w - 5) / own.w);
-    return { w: Math.round(own.w * k), h: Math.round(own.h * k) };
+  /** Лист лежит поверх картона. */
+  private lift(scale: number, turn = 0) {
+    const { el } = this.doc!.thumb;
+    el.classList.add('above');
+    el.style.transform = at(scale, turn);
+    this.put(this.el, el);
   }
 
   /** Лист уходит под картон: дальше его видно только через дырку. */
-  private settle(doc: DocumentView, hole: { w: number; h: number }, scale: Scale) {
+  private settle() {
+    const { el } = this.doc!.thumb;
     this.doc!.phase = 'in';
-    this.doc!.el.className = 'doc';
-    this.lay(this.doc!.el, this.inside(doc, hole, scale), doc, 'result');
-    this.sheet.prepend(this.doc!.el);
+    el.classList.remove('above', 'work');
+    el.style.transform = at(1);
+    this.put(this.sheet, el);
   }
 
-  private lay(el: HTMLElement, s: { w: number; h: number }, doc: DocumentView, of: 'original' | 'result' = 'original') {
-    Object.assign(el.style, { width: `${s.w}px`, height: `${s.h}px`, transform: 'translate(-50%, -50%)' });
-    el.replaceChildren(paper(doc, of, 'cover', s.w, s.h));
+  /** Перенос узла сбрасывает фокус, а человек мог стоять на миниатюре с клавиатуры. */
+  private put(parent: HTMLElement, el: HTMLElement) {
+    const focused = (el.getRootNode() as ShadowRoot).activeElement === el;
+    parent.prepend(el);
+    if (focused) el.focus({ preventScroll: true });
   }
 
   // ---------- слова ----------
@@ -199,10 +182,7 @@ export class Row {
 
   private details(doc: DocumentView, fields: FieldView[]) {
     const result = doc.job?.result;
-    const side = (of: 'original' | 'result', title: string, bytes: number, kind: string) =>
-      h('div', {}, paper(doc, of, 'contain', 170, 190), h('p', {}, h('b', {}, title), ` ${size(bytes)}, ${kind.toUpperCase()}`));
     return [
-      h('div', { className: 'pair' }, side('original', 'Было', doc.size, doc.kind ?? ''), result && side('result', 'Стало', result.size, result.kind)),
       h('p', { className: 'steps' }, h('b', {}, doc.name), ...(doc.job?.steps ?? []).flatMap((s) => [h('br'), s])),
       mover(doc, fields, this.session, 'Переложить'),
       h('div', { className: 'acts' },

@@ -9,6 +9,7 @@ import { arrange, meaningful, recognized, type MatchFile } from './core/match.ts
 import { readRequirement } from './core/requirements.ts';
 import { inspect } from './process/fit.ts';
 import type { Queue } from './queue.ts';
+import { Viewer } from './view.ts';
 
 export class HttpError extends Error {
   readonly status: number;
@@ -35,10 +36,12 @@ export class Sets {
   private readonly db: Db;
   private readonly config: Config;
   private readonly queue: Queue;
+  readonly viewer: Viewer;
   constructor(db: Db, config: Config, queue: Queue) {
     this.db = db;
     this.config = config;
     this.queue = queue;
+    this.viewer = new Viewer(config);
   }
 
   private set(id: string): SetRow {
@@ -173,6 +176,7 @@ export class Sets {
   }
 
   private async unlink(paths: (string | null)[]) {
+    this.viewer.forget(paths.filter((p) => p !== null));
     await Promise.all(paths.filter((p) => p !== null).flatMap((p) => [p, `${p}.webp`]).map((p) => rm(p, { force: true })));
   }
 

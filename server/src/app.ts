@@ -133,6 +133,24 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
     return reply.send(createReadStream(path, { start: r.query.from, end: Math.min(size, r.query.from + r.query.length) - 1 }));
   });
 
+  app.get<{ Params: { id: string; of: 'original' | 'result' } }>('/api/documents/:id/info/:of', { schema: { params: which } }, async (r) => {
+    const { path, kind } = sets.filePath(r.params.id, r.params.of);
+    return { kind, pages: await sets.viewer.info(path, kind).catch(() => { throw new HttpError(404, 'Файл не открывается'); }) };
+  });
+
+  app.get<{ Params: { id: string; of: 'original' | 'result'; page: number }; Querystring: { dpi: number; from: number; length: number } }>('/api/documents/:id/page/:of/:page', {
+    schema: {
+      params: { type: 'object', required: ['id', 'of', 'page'], properties: { ...which.properties, page: { type: 'integer', minimum: 1, maximum: 5000 } } },
+      querystring: { type: 'object', required: ['dpi', 'from', 'length'], properties: { dpi: { type: 'integer', enum: [150, 300] }, from: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1, maximum: 8_000_000 } } },
+    },
+  }, async (r, reply) => {
+    const { path, kind } = sets.filePath(r.params.id, r.params.of);
+    if (kind !== 'pdf') throw new HttpError(409, 'Это картинка, страниц у неё нет');
+    const png = await sets.viewer.page(path, r.params.page, r.query.dpi);
+    if (!png) throw new HttpError(404, 'Такой страницы нет');
+    return reply.header('x-total', png.length).type('application/octet-stream').send(png.subarray(r.query.from, r.query.from + r.query.length));
+  });
+
   app.get<{ Params: { id: string; of: 'original' | 'result' } }>('/api/documents/:id/thumb/:of', { schema: { params: which } }, async (r, reply) => {
     const { path, kind } = sets.filePath(r.params.id, r.params.of);
     const cached = `${path}.webp`;

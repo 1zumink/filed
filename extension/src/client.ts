@@ -28,7 +28,32 @@ const post = <T = SetView>(path: string, body?: unknown) => send<T>({ type: 'api
 const plain = (fields: FileField[]) => fields.map(({ key, label, accept, text }) => ({ key, label, accept, text }));
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' };
 
+/** alive() = false: человек уже листает дальше, остаток не нужен. */
+async function bytes(path: string, alive = () => true): Promise<Uint8Array<ArrayBuffer>[]> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let from = 0;
+  let total = Infinity;
+  while (from < total) {
+    if (!alive()) throw new ServerError('Отменено', false);
+    const reply = await send<{ total: number; chunk: string }>({ type: 'download', path, from });
+    const part = fromBase64(reply.chunk);
+    total = reply.total;
+    if (!part.length) throw new ServerError('Файл дошёл не целиком', false);
+    parts.push(part);
+    from += part.length;
+  }
+  return parts;
+}
+
+export type Side = 'original' | 'result';
+export interface Info { kind: keyof typeof MIME; pages: { width: number; height: number }[] }
+
 export const api = {
+  info: (documentId: string, of: Side) => get<Info>(`/api/documents/${documentId}/info/${of}`),
+  /** Сам файл, без пересжатия: на 100% видно ровно то, что в нём есть. */
+  picture: async (documentId: string, of: Side, alive?: () => boolean) => new Blob(await bytes(`/api/documents/${documentId}/file/${of}`, alive)),
+  page: async (documentId: string, of: Side, page: number, dpi: 150 | 300, alive?: () => boolean) =>
+    new Blob(await bytes(`/api/documents/${documentId}/page/${of}/${page}?dpi=${dpi}`, alive), { type: 'image/png' }),
   health: () => get<{ ok: true; maxInputBytes: number }>('/api/health'),
   sets: () => get<SetSummary[]>('/api/sets'),
   view: (id: string) => get<SetView>(`/api/sets/${id}`),
@@ -61,15 +86,7 @@ export const api = {
   async download(doc: DocumentView): Promise<File> {
     const result = doc.job?.result;
     if (!result) throw new ServerError('Файл ещё не готов', false);
-    const parts: Uint8Array<ArrayBuffer>[] = [];
-    let from = 0;
-    while (from < result.size) {
-      const { chunk } = await send<{ total: number; chunk: string }>({ type: 'download', path: `/api/documents/${doc.id}/file/result`, from });
-      const bytes = fromBase64(chunk);
-      if (!bytes.length) throw new ServerError('Файл дошёл не целиком', false);
-      parts.push(bytes);
-      from += bytes.length;
-    }
+    const parts = await bytes(`/api/documents/${doc.id}/file/result`);
     return new File(parts, result.name, { type: MIME[result.kind] });
   },
 };

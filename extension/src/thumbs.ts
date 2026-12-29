@@ -1,36 +1,60 @@
-import { api, type DocumentView } from './client';
+import { api, type DocumentView, type Side } from './client';
 import { h } from './dom';
 import { fromBase64 } from './messages';
 
 const cache = new Map<string, Promise<ImageBitmap | null>>();
 
-function bitmap(doc: DocumentView, of: 'original' | 'result'): Promise<ImageBitmap | null> {
-  const key = `${doc.id}:${of}:${of === 'result' ? doc.job?.result?.size : ''}`;
+export const sideOf = (doc: DocumentView): Side => (doc.job?.result ? 'result' : 'original');
+export const versionOf = (doc: DocumentView, of: Side) => `${doc.id}:${of}:${of === 'result' ? doc.job?.result?.size : ''}`;
+
+export function bitmap(doc: DocumentView, of: Side): Promise<ImageBitmap | null> {
+  if (!doc.kind) return Promise.resolve(null);
+  const key = versionOf(doc, of);
   let found = cache.get(key);
   if (!found) {
     found = api.thumb(doc.id, of)
       .then((url) => createImageBitmap(new Blob([fromBase64(url.slice(url.indexOf(',') + 1))], { type: 'image/webp' })))
-      .catch(() => null);
+      .catch(() => { cache.delete(key); return null; });
     cache.set(key, found);
   }
   return found;
 }
 
-/** Лист бумаги с содержимым файла. Рисуем на canvas: картинку по ссылке мог бы запретить CSP сайта. */
-export function paper(doc: DocumentView, of: 'original' | 'result', fit: 'cover' | 'contain', width: number, height: number): HTMLElement {
-  const el = h('div', { className: 'paper' });
-  if (!doc.kind) return el;
-  void bitmap(doc, of).then((image) => {
-    if (!image) return;
-    const scale = Math.max(2, devicePixelRatio);
-    const canvas = h('canvas', { width: Math.round(width * scale), height: Math.round(height * scale) });
-    const k = Math[fit === 'cover' ? 'max' : 'min'](canvas.width / image.width, canvas.height / image.height);
-    const c = canvas.getContext('2d')!;
-    c.imageSmoothingQuality = 'high';
-    // У обрезанного листа важнее начало строки.
-    c.drawImage(image, fit === 'cover' ? 0 : (canvas.width - image.width * k) / 2, fit === 'cover' ? 0 : (canvas.height - image.height * k) / 2, image.width * k, image.height * k);
-    el.replaceChildren(canvas);
-    el.classList.add('drawn');
-  });
-  return el;
+/** Документ целиком в рамке box. Рисуем на canvas: картинку по ссылке мог бы запретить CSP сайта. */
+export function drawInto(leaf: HTMLElement, image: ImageBitmap, box: { w: number; h: number }) {
+  const k = Math.min(box.w / image.width, box.h / image.height);
+  const [w, height] = [Math.max(8, Math.round(image.width * k)), Math.max(8, Math.round(image.height * k))];
+  const scale = Math.max(2, devicePixelRatio);
+  const canvas = h('canvas', { width: Math.min(image.width, w * scale), height: Math.min(image.height, height * scale) });
+  const c = canvas.getContext('2d')!;
+  c.imageSmoothingQuality = 'high';
+  c.drawImage(image, 0, 0, canvas.width, canvas.height);
+  Object.assign(leaf.style, { width: `${w}px`, height: `${height}px` });
+  leaf.replaceChildren(canvas);
+  leaf.classList.add('drawn');
+}
+
+/** Одна мерка для всех файлов: вес на размер миниатюры не влияет. */
+export const THUMB = { w: 92, h: 112 };
+
+export class Thumb {
+  readonly leaf = h('span', { className: 'paper leaf' });
+  readonly el: HTMLButtonElement;
+  private version = '';
+
+  constructor(doc: DocumentView, open: (documentId: string) => void) {
+    this.el = h('button', { type: 'button', className: 'thumb', data: { thumb: doc.id, focus: `thumb-${doc.id}` }, onclick: () => open(doc.id) }, this.leaf);
+    this.update(doc);
+  }
+
+  update(doc: DocumentView) {
+    const of = sideOf(doc);
+    const version = versionOf(doc, of);
+    this.el.ariaLabel = `Посмотреть ${doc.name}`;
+    this.el.title = doc.name;
+    this.el.classList.toggle('broken', !!doc.problem);
+    if (version === this.version) return;
+    this.version = version;
+    void bitmap(doc, of).then((image) => { if (image && this.version === version) drawInto(this.leaf, image, THUMB); });
+  }
 }

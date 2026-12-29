@@ -35,7 +35,7 @@ async function handle(request: Request): Promise<unknown> {
       })).json();
     }
     case 'download': {
-      const response = await call(`${request.path}?from=${request.from}&length=${CHUNK}`);
+      const response = await call(`${request.path}${request.path.includes('?') ? '&' : '?'}from=${request.from}&length=${CHUNK}`);
       return { total: Number(response.headers.get('x-total')), chunk: toBase64(new Uint8Array(await response.arrayBuffer())) };
     }
     case 'open-sets':
