@@ -18,10 +18,11 @@ export function resizable(panel: HTMLElement): HTMLElement[] {
     panel.style.setProperty('--h', `${chosen.height}px`);
   };
   // Размер один на все сайты. Не сохранился: не беда, панель откроется обычной.
-  const keep = () => void (chosen ? chrome.storage.local.set({ size: chosen }) : chrome.storage.local.remove('size')).catch(() => {});
+  // Расширение обновили, а вкладка старая: Chrome бросает ошибку сразу, до промиса, поэтому try, а не .catch.
+  const keep = async () => { try { await (chosen ? chrome.storage.local.set({ size: chosen }) : chrome.storage.local.remove('size')); } catch { /* останется прежний размер */ } };
   void chrome.storage.local.get('size').then(({ size }) => { const s = size as Size | undefined; if (!chosen && s && s.width > 0 && s.height > 0) apply(s); }, () => {});
   const now = (): Size => { const { width, height } = panel.getBoundingClientRect(); return { width, height }; };
-  const reset = () => { apply(null); keep(); };
+  const reset = () => { apply(null); void keep(); };
 
   const grip = (side: 'left' | 'top' | 'corner') => {
     const el: HTMLElement = h(side === 'corner' ? 'button' : 'div', { className: `grip ${side}`, title: 'Потяни, чтобы изменить размер. Двойной клик вернёт обычный' });
@@ -40,7 +41,7 @@ export function resizable(panel: HTMLElement): HTMLElement[] {
       const end = () => {
         el.removeEventListener('pointermove', move);
         el.removeEventListener('lostpointercapture', end);
-        if (moved) keep();
+        if (moved) void keep();
       };
       el.addEventListener('pointermove', move);
       el.addEventListener('lostpointercapture', end);
@@ -54,7 +55,7 @@ export function resizable(panel: HTMLElement): HTMLElement[] {
   corner.addEventListener('keydown', (e) => {
     const by = ({ ArrowLeft: [STEP, 0], ArrowRight: [-STEP, 0], ArrowUp: [0, STEP], ArrowDown: [0, -STEP] } as Record<string, [number, number]>)[e.key];
     if (e.key === 'Home') reset();
-    else if (by) { const s = now(); apply({ width: s.width + by[0], height: s.height + by[1] }); keep(); } else return;
+    else if (by) { const s = now(); apply({ width: s.width + by[0], height: s.height + by[1] }); void keep(); } else return;
     e.preventDefault();
   });
   return [grip('left'), grip('top'), corner];
