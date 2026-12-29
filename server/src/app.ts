@@ -1,0 +1,163 @@
+import { createReadStream } from 'node:fs';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import Fastify, { type FastifyInstance } from 'fastify';
+import fastifyStatic from '@fastify/static';
+import sharp from 'sharp';
+import type { Config } from './config.ts';
+import type { Db } from './db.ts';
+import { MIME } from './core/kinds.ts';
+import { renderPage } from './process/pdf.ts';
+import { Queue, type Handler } from './queue.ts';
+import { HttpError, Sets, type FieldInput } from './sets.ts';
+
+const text = (max: number) => ({ type: 'string', maxLength: max }) as const;
+const id = { type: 'object', required: ['id'], properties: { id: { type: 'string', format: 'uuid' } } } as const;
+const body = (properties: Record<string, unknown>, required = Object.keys(properties)) =>
+  ({ type: 'object', additionalProperties: false, required, properties });
+
+const fieldList = {
+  type: 'array', minItems: 1, maxItems: 60,
+  items: body({ key: { type: 'string', minLength: 1, maxLength: 300 }, label: text(300), accept: text(500), text: text(1000) }),
+};
+
+function uniqueKeys(fields: FieldInput[]) {
+  if (new Set(fields.map((f) => f.key)).size !== fields.length) throw new HttpError(400, 'Ключи полей повторяются');
+  return fields;
+}
+
+export type SetView = ReturnType<Sets['view']>;
+export type SetSummary = ReturnType<Sets['list']>[number];
+
+export async function buildApp(config: Config, db: Db, options: { handler?: Handler; backoffMs?: number; demoDir?: string } = {}) {
+  const queue = new Queue(db, config, options.handler, options.backoffMs);
+  const sets = new Sets(db, config, queue);
+  await sets.sweep();
+  await sets.cleanup();
+
+  const app: FastifyInstance = Fastify({ bodyLimit: 256_000, logger: false });
+
+  // Любой открытый сайт может стучаться на localhost, поэтому API отвечает только нашему расширению.
+  app.addHook('onRequest', async (request, reply) => {
+    const host = (request.headers.host ?? '').replace(/:\d+$/, '');
+    if (host !== '127.0.0.1' && host !== 'localhost') return reply.code(403).send({ error: 'Чужой адрес' });
+    if (!request.url.startsWith('/api/')) return;
+    const { origin } = request.headers;
+    // Обычная страница не может послать этот заголовок без CORS-разрешения, а мы его никому не даём.
+    const ours = request.headers['x-prolezet'] === '1' && (!origin || origin === `chrome-extension://${config.extensionId}`);
+    if (!ours) return reply.code(403).send({ error: 'Доступ только для расширения «Пролезет»' });
+    reply.header('cache-control', 'no-store');
+  });
+
+  app.setErrorHandler((error: Error & { statusCode?: number; validation?: unknown }, _request, reply) => {
+    if (error instanceof HttpError) return reply.code(error.status).send({ error: error.message });
+    if (error.statusCode === 413) return reply.code(413).send({ error: `Файл больше ${config.maxInputBytes / 1e6} МБ, такой не возьму` });
+    if (error.statusCode && error.statusCode < 500) return reply.code(error.statusCode).send({ error: 'Неверный запрос' });
+    console.error(error);
+    return reply.code(500).send({ error: 'Сервер споткнулся. Попробуй ещё раз' });
+  });
+
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: config.maxInputBytes }, (_request, payload, done) => done(null, payload));
+
+  app.get('/api/health', async () => ({ ok: true, maxInputBytes: config.maxInputBytes }));
+
+  app.delete('/api/everything', async () => { await sets.removeEverything(); return { ok: true }; });
+  app.get('/api/sets', async () => sets.list());
+
+  app.post<{ Body: { site: string; title: string; fields: FieldInput[] } }>('/api/sets', {
+    schema: {
+      body: body({
+        site: { type: 'string', minLength: 1, maxLength: 500 }, title: text(300), fields: fieldList,
+      }),
+    },
+  }, async (request) => {
+    const { site, title, fields } = request.body;
+    return sets.create(site, title, uniqueKeys(fields));
+  });
+  app.post<{ Params: { id: string }; Body: { fields: FieldInput[] } }>('/api/sets/:id/fields', {
+    schema: { params: id, body: body({ fields: fieldList }) },
+  }, async (r) => sets.syncFields(r.params.id, uniqueKeys(r.body.fields)));
+
+  app.get<{ Params: { id: string } }>('/api/sets/:id', { schema: { params: id } }, async (r) => sets.view(r.params.id));
+  app.delete<{ Params: { id: string } }>('/api/sets/:id', { schema: { params: id } }, async (r) => { await sets.remove(r.params.id); return { ok: true }; });
+  app.post<{ Params: { id: string } }>('/api/sets/:id/arrange', { schema: { params: id } }, async (r) => sets.arrange(r.params.id));
+
+  app.post<{ Params: { id: string }; Body: Buffer }>('/api/sets/:id/files', { schema: { params: id }, bodyLimit: config.maxInputBytes }, async (r) => {
+    if (!Buffer.isBuffer(r.body)) throw new HttpError(415, 'Жду содержимое файла');
+    let name = 'файл';
+    try { name = decodeURIComponent(String(r.headers['x-file-name'] ?? '')); } catch { /* останется «файл» */ }
+    // Имя вернётся в форму, поэтому без путей и управляющих символов.
+    name = name.replace(/[\u0000-\u001f\u007f/\\]/g, '_').slice(0, 200).trim() || 'файл';
+    return sets.upload(r.params.id, name, r.body);
+  });
+
+  app.post<{ Params: { id: string }; Body: { key: string; maxBytes: number | null } }>('/api/sets/:id/limit', {
+    schema: { params: id, body: body({ key: text(300), maxBytes: { type: ['integer', 'null'], minimum: 1000, maximum: 1_000_000_000 } }) },
+  }, async (r) => sets.setLimit(r.params.id, r.body.key, r.body.maxBytes));
+
+  app.post<{ Params: { id: string }; Body: { name: string } }>('/api/sets/:id/save', {
+    schema: { params: id, body: body({ name: { type: 'string', minLength: 1, maxLength: 120 } }) },
+  }, async (r) => sets.save(r.params.id, r.body.name));
+
+  app.post<{ Params: { id: string }; Body: { results: Record<string, string> } }>('/api/sets/:id/inserted', {
+    schema: { params: id, body: body({ results: { type: 'object', additionalProperties: { enum: ['inserted', 'taken', 'failed'] } } }) },
+  }, async (r) => sets.inserted(r.params.id, r.body.results));
+
+  app.post<{ Params: { id: string }; Body: { from: string } }>('/api/sets/:id/reuse', {
+    schema: { params: id, body: body({ from: { type: 'string', format: 'uuid' } }) },
+  }, async (r) => sets.reuse(r.params.id, r.body.from));
+
+  app.post<{ Params: { id: string }; Body: { fieldKey: string | null } }>('/api/documents/:id/move', {
+    schema: { params: id, body: body({ fieldKey: { type: ['string', 'null'], maxLength: 300 } }) },
+  }, async (r) => sets.move(r.params.id, r.body.fieldKey));
+
+  app.post<{ Params: { id: string }; Body: { allowUnsign: boolean } }>('/api/documents/:id/retry', {
+    schema: { params: id, body: body({ allowUnsign: { type: 'boolean' } }) },
+  }, async (r) => sets.retry(r.params.id, r.body.allowUnsign));
+
+  app.delete<{ Params: { id: string } }>('/api/documents/:id', { schema: { params: id } }, async (r) => sets.removeDocument(r.params.id));
+
+  const which = { type: 'object', required: ['id', 'of'], properties: { ...id.properties, of: { enum: ['original', 'result'] } } } as const;
+
+  // Расширение забирает файл кусками: в сообщении Chrome всё разом может не поместиться.
+  app.get<{ Params: { id: string; of: 'original' | 'result' }; Querystring: { from: number; length: number } }>('/api/documents/:id/file/:of', {
+    schema: {
+      params: which,
+      querystring: { type: 'object', required: ['from', 'length'], properties: { from: { type: 'integer', minimum: 0 }, length: { type: 'integer', minimum: 1, maximum: 8_000_000 } } },
+    },
+  }, async (r, reply) => {
+    const { path } = sets.filePath(r.params.id, r.params.of);
+    const { size } = await stat(path).catch(() => { throw new HttpError(404, 'Файла нет'); });
+    reply.header('x-total', size).type('application/octet-stream');
+    if (r.query.from >= size) return reply.send(Buffer.alloc(0));
+    return reply.send(createReadStream(path, { start: r.query.from, end: Math.min(size, r.query.from + r.query.length) - 1 }));
+  });
+
+  app.get<{ Params: { id: string; of: 'original' | 'result' } }>('/api/documents/:id/thumb/:of', { schema: { params: which } }, async (r, reply) => {
+    const { path, kind } = sets.filePath(r.params.id, r.params.of);
+    const cached = `${path}.webp`;
+    let thumb = await readFile(cached).catch(() => null);
+    if (!thumb) {
+      const source = await readFile(path).catch(() => { throw new HttpError(404, 'Файла нет'); });
+      try {
+        const picture = kind === 'pdf' ? await renderPage(source, 60, config) : source;
+        thumb = await sharp(picture).rotate().resize(480, 480, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
+      } catch {
+        throw new HttpError(404, 'Превью не получилось');
+      }
+      await writeFile(cached, thumb, { mode: 0o600 });
+    }
+    return reply.type(MIME.webp).send(thumb);
+  });
+
+  await app.register(fastifyStatic, { root: options.demoDir ?? fileURLToPath(new URL('../../demo/dist', import.meta.url)),
+    // Строгий CSP, как на серьёзных сайтах: заодно проверяем, что панель с ним уживается.
+    setHeaders: (reply) => { reply.header('content-security-policy', "default-src 'self'"); },
+  });
+
+  const hourly = setInterval(() => void sets.cleanup().catch(console.error), 3_600_000);
+  hourly.unref();
+  app.addHook('onClose', async () => { clearInterval(hourly); await queue.stop(); });
+  queue.start();
+  return { app, sets, queue };
+}

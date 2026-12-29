@@ -1,0 +1,198 @@
+import type { DocumentView, FieldView, SetView } from './client';
+import { h, Part } from './dom';
+import { loadFont } from './fonts';
+import { plural, size } from './format';
+import { draggable, dropTarget, mover, Row, scaleFor } from './row';
+import type { Session, State } from './session';
+import { PANEL_CSS } from './style';
+
+const files = (n: number) => plural(n, 'файл', 'файла', 'файлов');
+
+export class Panel {
+  readonly host = document.createElement('prolezet-panel');
+  private readonly root = this.host.attachShadow({ mode: 'open' });
+  private readonly session: Session;
+  private readonly rows = new Map<string, Row>();
+  private open = false;
+  private naming = false;
+  /** Первую отрисовку готового комплекта не анимируем: человек этого уже не ждёт. */
+  private seen: string | null = null;
+  private pickFor: string | null = null;
+
+  private readonly launcher = h('button', { className: 'launcher', data: { act: 'open' }, onclick: () => this.toggle(true) },
+    h('span', { className: 'cut' }, h('i')), h('span', { className: 'word' }, 'Собрать комплект'));
+  private readonly input = h('input', { type: 'file', multiple: true, hidden: true, data: { role: 'files' } });
+  private readonly head = new Part(h('div', { role: 'status' }));
+  private readonly notice = new Part(h('div', { className: 'solid notice', role: 'alert' }));
+  private readonly list = h('div');
+  private readonly loose = new Part(h('div', { className: 'solid loose' }));
+  private readonly surplus = new Part(h('div', { className: 'solid surplus' }));
+  private readonly saved = new Part(h('div', { className: 'solid saved' }));
+  private readonly foot = new Part(h('div', { className: 'solid foot' }));
+  private readonly panel = h('section', { className: 'panel', ariaLabel: 'Пролезет', hidden: true },
+    h('div', { className: 'solid head' }, this.head.el, h('button', { className: 'close', ariaLabel: 'Свернуть', data: { act: 'close' }, onclick: () => this.toggle(false) })),
+    this.notice.el, h('div', { className: 'scroll' }, this.loose.el, this.list, this.surplus.el, this.saved.el), this.foot.el, this.input);
+
+  constructor(session: Session) {
+    this.session = session;
+    // Готовый объект стилей CSP страницы не трогает, в отличие от тега <style>.
+    const css = new CSSStyleSheet();
+    css.replaceSync(PANEL_CSS);
+    this.root.adoptedStyleSheets = [css];
+    this.root.append(this.launcher, this.panel);
+    this.input.onchange = () => {
+      const chosen = [...(this.input.files ?? [])];
+      this.input.value = '';
+      void session.add(chosen, this.pickFor);
+      this.pickFor = null;
+    };
+    this.panel.addEventListener('keydown', (e) => {
+      // Горячие клавиши сайта не должны ловить то, что печатают у нас.
+      e.stopPropagation();
+      if (e.key === 'Escape') this.toggle(false);
+    });
+    dropTarget(this.loose.el, (id) => void session.move(id, null), (dropped) => void session.add(dropped));
+    this.panel.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); this.panel.classList.add('dropping'); } });
+    this.panel.addEventListener('dragleave', (e) => { if (!this.panel.contains(e.relatedTarget as Node | null)) this.panel.classList.remove('dropping'); });
+    this.panel.addEventListener('drop', (e) => { this.panel.classList.remove('dropping'); if (e.dataTransfer?.files.length) { e.preventDefault(); void session.add([...e.dataTransfer.files]); } });
+    this.panel.addEventListener('drop', () => this.panel.classList.remove('dropping'), true);
+  }
+
+  private toggle(open: boolean) {
+    this.open = open;
+    if (open) loadFont();
+    this.launcher.hidden = open;
+    this.panel.hidden = !open;
+    this.render(this.session.state);
+    if (open) void this.session.open();
+    this.root.querySelector<HTMLElement>(open ? '.close' : '.launcher')?.focus({ preventScroll: true });
+  }
+
+  private pick(fieldKey: string | null) {
+    this.pickFor = fieldKey;
+    this.input.multiple = fieldKey === null;
+    this.input.click();
+  }
+
+  render(state: State) {
+    if (!this.open) return;
+    const { set } = state;
+    this.head.update(this.title(state), () => { const [title, sub] = this.title(state); return [h('h2', {}, title), sub && h('p', {}, sub)]; });
+    this.renderNotice(state);
+    this.renderRows(state);
+
+    const loose = set?.documents.filter((d) => !d.fieldKey && !d.surplus) ?? [];
+    this.loose.el.hidden = !loose.length;
+    this.loose.update([loose, set?.fields.map((f) => f.key)], () => [h('h3', {}, 'Не разложено'), ...loose.map((d) => this.card(d, set!.fields))]);
+
+    const extra = set?.documents.filter((d) => d.surplus) ?? [];
+    this.surplus.el.hidden = !extra.length;
+    this.surplus.update([extra, set?.fields.map((f) => f.key)], () => [h('h3', {}, 'Лишние'), h('p', {}, 'В этой форме для них нет поля.'),
+      ...extra.map((d) => h('div', { className: 'spare' }, h('span', { title: d.name }, d.name), mover(d, set!.fields, this.session, '')))]);
+
+    const offer = set && !set.documents.length && !state.busy ? state.saved : [];
+    this.saved.el.hidden = !offer.length;
+    this.saved.update(offer, () => [h('h3', {}, 'Или возьми сохранённый комплект'),
+      ...offer.map((s) => h('button', { data: { act: 'reuse' }, onclick: () => void this.session.reuse(s.id) }, s.name ?? s.title, h('span', {}, `${s.documents.length} ${files(s.documents.length)}`)))]);
+    this.renderFoot(state);
+  }
+
+  private renderRows(state: State) {
+    const { set } = state;
+    if (!set) { this.rows.clear(); this.list.replaceChildren(); this.seen = null; return; }
+    const scale = scaleFor(set.fields);
+    const animate = this.seen === set.id;
+    this.seen = set.id;
+    for (const [key, row] of this.rows) if (!set.fields.some((f) => f.key === key)) { row.el.remove(); this.rows.delete(key); }
+    for (const field of set.fields) {
+      let row = this.rows.get(field.key);
+      if (!row) {
+        row = new Row(this.session, (key) => this.pick(key), () => this.render(this.session.state));
+        this.rows.set(field.key, row);
+        this.list.append(row.el);
+      }
+      const doc = set.documents.find((d) => d.id === field.documentId);
+      const mark = state.inserts[field.key];
+      row.update(field, doc, set.fields, scale, mark && doc && mark.stamp === stampOf(doc) ? mark : undefined, set.documents.length > 0 && !state.busy, animate);
+    }
+  }
+
+  private title(state: State): [string, string?] {
+    const { set, fields, busy, offline } = state;
+    if (offline) return ['Сервер не запущен', 'Без него сжимать нечем. Документы на месте'];
+    if (busy) return [`${busy}…`];
+    if (!set) return fields.length ? ['Смотрю на форму…'] : ['Полей не нашёл', 'На этой странице некуда прикладывать файлы'];
+    const total = set.fields.length;
+    if (!set.documents.length) return ['Кидай всю пачку', `В форме ${total} ${plural(total, 'поле', 'поля', 'полей')}. Разложу файлы и ужму каждый под своё`];
+    if (set.working) return [`Ужимаю, готово ${set.ready} из ${total}`];
+    const placed = this.placed(state);
+    if (placed && placed === set.ready) {
+      const missing = this.lacking(set);
+      return [placed === total ? 'Все в форме' : `${placed} из ${total} в форме`, missing ?? 'Проверь форму и отправь её сам'];
+    }
+    if (set.ready === total) return ['Все пролезли', 'Можно вставлять'];
+    return [`${set.ready} из ${total} ${plural(set.ready, 'пролез', 'пролезли', 'пролезли')}`, this.lacking(set)];
+  }
+
+  private lacking(set: SetView): string | undefined {
+    const stuck = set.fields.filter((f) => set.documents.find((d) => d.id === f.documentId)?.job?.status === 'failed').map((f) => f.label);
+    const n = set.missing.length;
+    const say = (title: string, list: string[]) => list.length > 0 && `${title}: ${list.length > 2 ? `${list.length} ${plural(list.length, 'документ', 'документа', 'документов')}` : list.join(', ')}`;
+    return [say('Застряло', stuck), n > 0 && say('Не хватает', set.missing)].filter(Boolean).join('. ') || undefined;
+  }
+
+  private renderNotice({ error, offline }: State) {
+    this.notice.el.hidden = !error && !offline;
+    this.notice.update([error, offline], () => [offline
+      ? h('div', {}, 'Запусти его в папке проекта:', h('code', {}, 'docker compose up -d'), h('button', { className: 'link', textContent: 'Проверить снова', onclick: () => void this.session.open() }))
+      : h('div', {}, error)]);
+  }
+
+  private card(doc: DocumentView, fields: FieldView[]) {
+    const hint = fields.find((f) => f.key === doc.suggestion);
+    const el = h('div', { className: 'card', data: { loose: doc.name } }, h('b', {}, doc.name), `, ${size(doc.size)}`,
+      doc.problem ? h('p', { className: 'hint' }, `${doc.problem.text}.`) : h('p', { className: 'hint' }, hint ? `Похоже на «${hint.label}», но не уверен` : 'По имени не понять, что это'),
+      !doc.problem && mover(doc, fields, this.session, 'Куда'),
+      h('div', { className: 'acts' },
+        hint && !doc.problem && h('button', { className: 'link', textContent: 'Да, туда', onclick: () => void this.session.move(doc.id, hint.key) }),
+        h('button', { className: 'link', textContent: 'Убрать', onclick: () => void this.session.remove(doc.id) })));
+    if (!doc.problem) draggable(el, doc);
+    return el;
+  }
+
+  private placed({ set, inserts }: State): number {
+    return (set?.documents ?? []).filter((d) => {
+      const mark = d.fieldKey ? inserts[d.fieldKey] : undefined;
+      return mark?.stamp === stampOf(d) && mark.status !== 'failed';
+    }).length;
+  }
+
+  private renderFoot(state: State) {
+    const { set, busy, offline } = state;
+    this.foot.el.hidden = !set;
+    if (!set) return;
+    const blocked = !!busy || offline;
+    const has = set.documents.length > 0;
+    const all = set.ready === set.fields.length;
+    const repaint = () => this.render(this.session.state);
+    const placed = this.placed(state);
+    const again = placed > 0 && placed === set.ready;
+    this.foot.update([again, set.id, set.ready, set.working, set.name, has, blocked, this.naming], () => {
+      if (!has) return [h('button', { className: 'main', textContent: 'Выбрать файлы', disabled: blocked, onclick: () => this.pick(null), data: { focus: 'pick' } }),
+        h('div', { className: 'side' }, h('button', { className: 'link', textContent: 'Мои комплекты', onclick: () => this.session.openSets() }))];
+      const name = h('input', { type: 'text', value: document.title.slice(0, 60), maxLength: 120, ariaLabel: 'Название комплекта', data: { focus: 'name' } });
+      return [
+        h('button', { className: 'main', textContent: again ? 'Вставить ещё раз' : all ? 'Вставить всё' : `Вставить ${set.ready} ${files(set.ready)}`, disabled: blocked || set.working || !set.ready, onclick: () => void this.session.insertAll(), data: { act: 'insert', focus: 'insert' } }),
+        this.naming && !set.saved && h('form', { onsubmit: (e: Event) => { e.preventDefault(); this.naming = false; void this.session.save(name.value.trim() || 'Комплект'); } }, name, h('button', { className: 'small', textContent: 'Сохранить', data: { act: 'save' } })),
+        this.naming && !set.saved && h('p', { className: 'fine' }, 'Оригиналы останутся на этом компьютере, пока ты их не удалишь.'),
+        h('div', { className: 'side' },
+          h('button', { className: 'link', textContent: 'Добавить файлы', disabled: blocked, onclick: () => this.pick(null), data: { focus: 'pick' } }),
+          set.saved ? h('span', {}, `Сохранён: ${set.name}`) : !this.naming && h('button', { className: 'link', textContent: 'Сохранить комплект', disabled: blocked, data: { act: 'name', focus: 'name' }, onclick: () => { this.naming = true; repaint(); } }),
+          h('button', { className: 'link', textContent: 'Начать заново', disabled: blocked, onclick: () => { this.naming = false; void this.session.clear(); } }),
+          h('button', { className: 'link', textContent: 'Мои комплекты', onclick: () => this.session.openSets() })),
+      ];
+    });
+  }
+}
+
+export const stampOf = (doc: DocumentView) => `${doc.id}:${doc.job?.result?.size ?? ''}`;

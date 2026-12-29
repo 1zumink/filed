@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Пролезет",
+  "version": "0.1.0",
+  "description": "Раскладывает пачку документов по полям формы и подгоняет каждый под требования.",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtlJFyf1nf6eZUm32dCQFd1laueQ7WTTLJ8ZsfPQ1dmdIgOkpo6t8SJByI+mlXInBHCGPWq+5Gx3F+Cl08RyRnKAwC2FCKdxFZfoAlXAO4ek6l31kLYb49gLHFdKNJe6/3VH5O0SkHGP/cWbTnoMqU2DqaPbeOTU+lhkuGRmNIHkgsE4kpIbHpTwm5stjT5+6CCh0kGlY7K2+G7MSCVq/MgSVZg/uGZPSgwXOJw5OGDNQWbdKJa7w3+IZOcdeNUYmwufJivuNrL0q6Jwtg0MS2emAJ211XCBdxkd3keXeAxIGSyIohxEwj345hXSnCfiveChLgdQwTbt0O67Q6ccmYwIDAQAB",
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "action": { "default_title": "Мои комплекты" },
+  "icons": { "16": "icon-16.png", "48": "icon-48.png", "128": "icon-128.png" },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Заозёрский университет: подача документов</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <strong>Заозёрский университет</strong>
+    <nav><a href="index.html" aria-current="page">Поступление</a> <a href="react.html">Форма на React</a></nav>
+  </header>
+  <main>
+    <h1>Подача документов</h1>
+    <p class="note">Университет вымышленный. Форма никуда ничего не отправляет.</p>
+    <form id="application" novalidate>
+      <div class="field">
+        <label for="photo">Фотография 3×4</label>
+        <p class="hint">JPG, до 500 КБ</p>
+        <input id="photo" name="photo" type="file" accept=".jpg,.jpeg" data-kinds="jpg" data-max="500000">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="passport">Паспорт, разворот с фотографией</label>
+        <p class="hint">PDF, не более 1 МБ</p>
+        <input id="passport" name="passport" type="file" accept="application/pdf" data-kinds="pdf" data-max="1000000">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="diploma">Аттестат или диплом с приложением</label>
+        <p class="hint">PDF, до 2 МБ</p>
+        <input id="diploma" name="diploma" type="file" accept=".pdf" data-kinds="pdf" data-max="2000000">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="medical">Медицинская справка</label>
+        <p class="hint">JPG или PNG, размер файла до 1,5 МБ</p>
+        <input id="medical" name="medical" type="file" accept="image/png,image/jpeg" data-kinds="png,jpg" data-max="1500000">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <div class="field">
+        <label for="letter">Мотивационное письмо</label>
+        <p class="hint">PDF, максимум 300 КБ</p>
+        <input id="letter" name="letter" type="file" accept=".pdf" data-kinds="pdf" data-max="300000">
+        <p class="status" aria-live="polite"></p>
+      </div>
+      <button type="submit">Проверить заявление</button>
+    </form>
+    <section id="result" hidden aria-live="polite"><h2></h2><ul></ul></section>
+  </main>
+  <script type="module" src="plain.js"></script>
+</body>
+</html>
