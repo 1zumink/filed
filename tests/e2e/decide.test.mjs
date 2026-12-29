@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { $, drop, hasGs, LETTER, open, PHOTO, samples, shot, until } from './harness.mjs';
+import { $, drop, hasGs, LETTER, open, PASSPORT, PHOTO, samples, shot, until } from './harness.mjs';
 import { wait } from './viewing.mjs';
 
 const row = (key, rest = '') => $(`[data-field^="${key}|"]${rest}`);
@@ -57,5 +57,52 @@ test('стили сайта не протекают в панель', async () =
   await until(page, /^Кидай/);
   const look = await page.$eval($('.panel'), (el) => { const s = getComputedStyle(el); const host = getComputedStyle(el.getRootNode().host); return [s.fontFamily.includes('Prolezet Manrope'), s.letterSpacing, s.textTransform, s.color, s.backgroundColor, host.position]; });
   assert.deepEqual(look, [true, 'normal', 'none', 'rgb(29, 29, 29)', 'rgb(244, 244, 244)', 'fixed']);
+  await page.close();
+});
+
+test('сайт пишет имя файла в подпись поля: новых полей не появляется', async () => {
+  // Как на 1c.ru: имя дописывают в label. У письма ещё и сам input меняют на новый.
+  const page = await open('/');
+  await page.evaluate(() => {
+    for (const id of ['passport', 'letter']) document.getElementById(id).addEventListener('change', (e) => {
+      const { files: [file] } = e.target;
+      document.querySelector(`label[for=${id}]`).append(Object.assign(document.createElement('div'), { textContent: file.name }));
+      if (id === 'letter') setTimeout(() => e.target.replaceWith(Object.assign(e.target.cloneNode(), { value: '' })), 50);
+    });
+  });
+  await until(page, /^Кидай/);
+  await drop(page, PASSPORT, LETTER);
+  await until(page, /^2 из 5 готовы/);
+  const labels = () => page.$$eval($('.row h3'), (all) => all.map((h) => h.textContent));
+  const before = await labels();
+  await page.click($('[data-act=insert]'));
+  await until(page, /^2 из 5 в форме/);
+  await wait(900);
+  assert.deepEqual(await labels(), before);
+  assert.match(await page.$eval('label[for=passport]', (el) => el.textContent), /\.pdf|\.jpg|\.png/, 'подпись на странице правда поменялась');
+  await page.click($('[data-act=insert]'));
+  await wait(900);
+  assert.deepEqual(await labels(), before, 'и после второй вставки тоже');
+  assert.equal(await page.$($('[data-insert=failed]')), null);
+  await page.close();
+});
+
+test('файлы стоят слева от формы, каждая колонка листается сама', async () => {
+  for (const n of [5, 6]) await copyFile(join(samples, LETTER), join(samples, `письмо_${n}.pdf`));
+  const page = await start([PASSPORT, 'письмо_5.pdf', 'письмо_6.pdf']);
+  await wait(500);
+  const at = (selector) => page.$eval($(selector), (el) => { const { left, right, bottom } = el.getBoundingClientRect(); return { left, right, bottom, scroll: el.scrollTop }; });
+  assert.ok((await at('.files')).right <= (await at('.form')).left);
+  assert.equal(await page.$$eval($('.placed .file'), (all) => all.length), 3);
+  await page.$eval($('.form'), (el) => { el.scrollTop = 200; });
+  assert.deepEqual([(await at('.form')).scroll, (await at('.files')).scroll], [200, 0]);
+  assert.ok((await at('.foot')).bottom <= 860, 'большая кнопка на экране');
+  await shot(page, 'files-left');
+  await page.click($('.placed [data-file="письмо_6.pdf"] [data-act=delete]'));
+  await page.waitForSelector(row('letter', '[data-status=done]'), { timeout: 8000 });
+  assert.equal(await page.$$eval($('.placed .file'), (all) => all.length), 2);
+  // На узком экране колонки не помещаются: всё снова в один столбец.
+  await page.setViewport({ width: 600, height: 860 });
+  assert.equal(await page.$eval($('.placed'), (el) => el.checkVisibility()), false);
   await page.close();
 });

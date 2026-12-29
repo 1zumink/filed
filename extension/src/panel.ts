@@ -35,7 +35,8 @@ export class Panel {
   private pickFor: { key: string; replace: boolean } | null = null;
 
   private readonly viewer = new ViewerWindow({
-    thumb: (id) => this.panel.querySelector<HTMLElement>(`[data-thumb="${id}"]`),
+    // Документ виден и в колонке файлов, и в поле: берём тот, что сейчас на экране.
+    thumb: (id) => [...this.panel.querySelectorAll<HTMLElement>(`[data-thumb="${id}"]`)].find((el) => el.checkVisibility()) ?? null,
     retry: () => void this.session.open(),
   });
   private readonly view = (documentId: string) => this.viewer.open(documentId, ordered(this.session.state.set));
@@ -48,6 +49,7 @@ export class Panel {
   private readonly list = h('div', { className: 'rows' });
   private readonly loose = new Part(h('div', { className: 'loose' }));
   private readonly surplus = new Part(h('div', { className: 'surplus' }));
+  private readonly placedFiles = new Part(h('div', { className: 'placed' }));
   private readonly saved = new Part(h('div', { className: 'saved' }));
   private readonly foot = new Part(h('div', { className: 'foot' }));
   private readonly library = new Library({
@@ -59,7 +61,10 @@ export class Panel {
   });
   private readonly back = h('div', { className: 'foot' }, h('button', { className: 'main', textContent: 'Назад к форме', data: { act: 'back' }, onclick: () => this.browse(false) }));
   private readonly shelf = h('div', { className: 'scroll shelf' }, this.library.el);
-  private readonly work = h('div', { className: 'scroll' }, this.loose.el, this.saved.el, this.list, this.surplus.el);
+  /** Слева файлы, справа форма. В узкой панели всё идёт одним столбцом. */
+  private readonly files = h('div', { className: 'files' }, this.loose.el, this.placedFiles.el, this.surplus.el);
+  private readonly work = h('div', { className: 'scroll work' }, this.files, this.saved.el, h('div', { className: 'form' }, this.list));
+  private readonly sizing: ReturnType<typeof resizable>;
   private readonly panel = h('section', { className: 'panel', ariaLabel: 'Filed', hidden: true },
     h('div', { className: 'head' }, this.head.el, h('button', { className: 'close', ariaLabel: 'Свернуть', data: { act: 'close' }, onclick: () => this.toggle(false) })),
     this.notice.el, this.work, this.shelf, this.foot.el, this.back, this.input);
@@ -70,7 +75,8 @@ export class Panel {
     const css = new CSSStyleSheet();
     css.replaceSync(PANEL_CSS + LIBRARY_CSS + VIEWER_CSS);
     this.root.adoptedStyleSheets = [css];
-    this.panel.append(...resizable(this.panel));
+    this.sizing = resizable(this.panel);
+    this.panel.append(...this.sizing.grips);
     this.root.append(this.launcher, this.panel, this.viewer.el);
     this.input.onchange = () => {
       const chosen = [...(this.input.files ?? [])];
@@ -85,7 +91,7 @@ export class Panel {
       if (this.browsing && this.session.state.fields.length) this.browse(false);
       else void this.toggle(false);
     });
-    dropTarget(this.loose.el, (id) => void session.move(id, null), (dropped) => void session.add(dropped));
+    dropTarget(this.files, (id) => void session.move(id, null), (dropped) => void session.add(dropped));
     this.panel.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); this.panel.classList.add('dropping'); } });
     this.panel.addEventListener('dragleave', (e) => { if (!this.panel.contains(e.relatedTarget as Node | null)) this.panel.classList.remove('dropping'); });
     this.panel.addEventListener('drop', (e) => { this.panel.classList.remove('dropping'); if (e.dataTransfer?.files.length) { e.preventDefault(); void session.add([...e.dataTransfer.files]); } });
@@ -139,6 +145,9 @@ export class Panel {
   render(state: State) {
     if (!this.open) return;
     const { set } = state;
+    const filled = !!set?.documents.length;
+    this.panel.classList.toggle('filled', filled);
+    this.sizing.mode(filled ? 'files' : 'form');
     this.work.hidden = this.browsing;
     this.shelf.hidden = !this.browsing;
     this.back.hidden = !this.browsing || !state.fields.length;
@@ -149,6 +158,10 @@ export class Panel {
     const loose = set?.documents.filter((d) => !d.fieldKey && !d.surplus) ?? [];
     this.loose.el.hidden = !loose.length;
     this.loose.update([loose, set?.fields.map((f) => f.key)], () => [h('h3', {}, 'Не разложено'), ...loose.map((d) => this.card(d, set!.fields))]);
+
+    const placed = set?.fields.flatMap((f) => docsOf(set, f).map((doc) => ({ doc, label: f.label }))) ?? [];
+    this.placedFiles.el.hidden = !placed.length;
+    this.placedFiles.update(placed, () => [h('h3', {}, 'Файлы'), ...placed.map(({ doc, label }) => this.file(doc, label))]);
 
     const extra = set?.documents.filter((d) => d.surplus) ?? [];
     this.surplus.el.hidden = !extra.length;
@@ -214,6 +227,15 @@ export class Panel {
     this.notice.update([error, offline], () => [offline
       ? h('div', {}, 'Запусти его в папке проекта:', h('code', {}, 'docker compose up -d'), h('button', { className: 'link', textContent: 'Проверить снова', onclick: () => void this.session.open().then(() => { if (this.browsing) return this.library.load(); }) }))
       : h('div', {}, error)]);
+  }
+
+  /** Файл, который уже лежит в поле. Перетащить можно в другое поле. */
+  private file(doc: DocumentView, label: string) {
+    const el = h('div', { className: 'file', data: { file: doc.name } }, new Thumb(doc, this.view).el,
+      h('div', {}, h('b', {}, doc.name), h('p', {}, size(doc.size)), h('p', { className: 'where', title: label }, label)),
+      h('button', { className: 'drop', ariaLabel: `Удалить ${doc.name}`, title: 'Удалить', data: { act: 'delete', focus: `delete-${doc.id}` }, onclick: () => void this.session.remove(doc.id) }));
+    draggable(el, doc);
+    return el;
   }
 
   private card(doc: DocumentView, fields: FieldView[]) {

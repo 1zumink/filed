@@ -115,18 +115,22 @@ test('страница без формы: значок показывает ко
 test('панель тянется мышкой и с клавиатуры, размер помнится, двойной клик возвращает обычный', async () => {
   let page = await open('/');
   await until(page, /^Кидай/);
+  await wait(300);
+  const empty = await box(page);
+  assert.equal(empty.width, 400, 'пока файлов нет, видно только форму');
   await drop(page, PASSPORT, LETTER, MEDICAL);
   await until(page, /^3 из 5 готовы/);
   await wait(900);
   const was = await box(page);
-  assert.equal(was.width, 400);
+  assert.equal(was.width, 780, 'с файлами панель сама стала шире');
+  assert.equal(was.right, empty.right, 'и росла влево');
 
   await page.mouse.move(was.x + 3, was.y + 300);
   await page.mouse.down();
-  await page.mouse.move(was.x - 397, was.y + 300, { steps: 8 });
+  await page.mouse.move(was.x - 417, was.y + 300, { steps: 8 });
   await page.mouse.up();
   const wide = await box(page);
-  assert.ok(Math.abs(wide.width - 800) <= 1, `ширина ${wide.width}`);
+  assert.ok(Math.abs(wide.width - 1200) <= 1, `ширина ${wide.width}`);
   assert.deepEqual([wide.right, wide.bottom], [was.right, was.bottom], 'правый нижний угол на месте');
   const tops = await page.$$eval($('.row'), (rows) => rows.slice(0, 2).map((r) => r.getBoundingClientRect().top));
   assert.equal(tops[0], tops[1], 'поля встали в две колонки');
@@ -138,13 +142,16 @@ test('панель тянется мышкой и с клавиатуры, ра�
   await page.mouse.move(wide.x + 105, wide.y + 205, { steps: 8 });
   await page.mouse.up();
   const small = await box(page);
-  assert.ok(Math.abs(small.width - 700) <= 1 && Math.abs(small.height - (wide.height - 200)) <= 1);
+  assert.ok(Math.abs(small.width - 1100) <= 1 && Math.abs(small.height - (wide.height - 200)) <= 1);
   await wait(200);
   await page.close();
 
   page = await open('/');
   await until(page, /^Кидай/);
   await wait(300);
+  assert.equal((await box(page)).width, 400, 'размер с файлами форму без них не раздувает');
+  await drop(page, PASSPORT);
+  await until(page, /^1 из 5 готов\./);
   const again = await box(page);
   assert.deepEqual([again.width, again.height], [small.width, small.height]);
 
@@ -152,7 +159,7 @@ test('панель тянется мышкой и с клавиатуры, ра�
   await page.focus($('.grip.corner'));
   await page.keyboard.press('ArrowLeft');
   assert.equal((await box(page)).width, small.width + 40);
-  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight');
+  for (let i = 0; i < 22; i++) await page.keyboard.press('ArrowRight');
   assert.equal((await box(page)).width, 340);
   await wait(200);
   await shot(page, 'panel-narrow');
@@ -162,7 +169,7 @@ test('панель тянется мышкой и с клавиатуры, ра�
   await page.setViewport({ width: 1280, height: 860 });
   const now = await box(page);
   await page.mouse.click(now.x + 5, now.y + 5, { count: 2 });
-  assert.equal((await box(page)).width, 400);
+  assert.equal((await box(page)).width, 780);
   await page.close();
 });
 

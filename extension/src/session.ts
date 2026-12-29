@@ -1,7 +1,7 @@
 // Состояние комплекта на странице. Ничего не знает о том, как оно нарисовано.
 import type { Crop } from '../../server/src/core/frame';
 import { api, ServerError, type DocumentView, type FieldView, type SetSummary, type SetView } from './client';
-import { findFields, type FileField } from './fields';
+import { findFields, noteInserted, type FileField } from './fields';
 import { insertFiles, type InsertResult } from './insert';
 import type { PageRef } from './pages';
 
@@ -228,6 +228,7 @@ export class Session {
       if (!input) return { status: 'failed', reason: 'поле пропало со страницы' };
       const current = input.files?.[0];
       if (current && this.ours.get(input) !== current) return { status: 'failed', reason: 'в поле уже лежит другой файл' };
+      noteInserted(files);
       const result = insertFiles(input, files);
       if (input.files?.[0]) this.ours.set(input, input.files[0]);
       return result;

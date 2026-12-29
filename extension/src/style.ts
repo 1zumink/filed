@@ -39,8 +39,9 @@ export const PANEL_CSS = `
   .launcher:focus-visible { box-shadow: 0 0 0 6.5px #fff, 0 8px 24px #0000002e; }
   .launcher .mark { width: 36px; height: 36px; }
 
-  .panel { position: relative; width: min(var(--w, 400px), calc(100vw - 32px)); height: var(--h, auto); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 28px; background: var(--bg);
+  .panel { container: panel / inline-size; position: relative; width: min(var(--w, 400px), calc(100vw - 32px)); height: var(--h, auto); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 28px; background: var(--bg);
     box-shadow: 0 0 0 1px #00000014, 0 16px 48px #00000033; transform-origin: bottom right; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), background-color 140ms ease; }
+  .panel.filled { width: min(var(--w, 780px), calc(100vw - 32px)); }
   @starting-style { .panel { opacity: 0; transform: scale(.97); } }
   .head { padding: 24px 64px 14px 24px; position: relative; flex: none; }
   .head h2 { font-size: 22px; line-height: 1.15; font-weight: 700; letter-spacing: -.015em; text-wrap: balance; }
@@ -56,7 +57,23 @@ export const PANEL_CSS = `
   .shelf { padding: 0 20px 20px; }
   .rows { display: grid; } .scroll::after { content: ''; flex: none; height: 14px; }
   /* Панель растянули: поля встают в две колонки, последнее нечётное занимает обе. */
-  @container (min-width: 680px) { .rows { grid-template-columns: 1fr 1fr; align-items: start; } .rows > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+  .form { container: form / inline-size; } .files { display: contents; } .placed { display: none; } .surplus { order: 1; }
+  @container form (min-width: 680px) { .rows { grid-template-columns: 1fr 1fr; align-items: start; } .rows > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
+
+  /* Файлы появились: слева они, справа форма, каждая колонка листается сама. */
+  @container panel (min-width: 640px) {
+    .filled .work { display: grid; grid-template: minmax(0, 1fr) / minmax(260px, 2fr) minmax(360px, 3fr); overflow: hidden; } .filled .work::after { display: none; }
+    .filled .files, .filled .form { overflow: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; scrollbar-color: #c2c2c2 transparent; padding-bottom: 14px; }
+    .filled .files { display: block; border-right: 1px solid #00000014; transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); } @starting-style { .filled .files { opacity: 0; transform: translateX(12px); } }
+    .filled .placed { display: block; }
+    .files .card { grid-template-columns: 1fr; gap: 8px; } .files .card .thumb { justify-self: start; }
+  }
+  .placed { padding: 4px 20px 12px; } .placed h3 { font-size: 15px; font-weight: 700; margin: 0 4px 8px; }
+  .file { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 12px; align-items: center; background: var(--tile); padding: 10px 8px 10px 12px; margin-bottom: 6px; border-radius: 22px; font-size: 13.5px; line-height: 1.3; cursor: grab; }
+  .file .thumb { zoom: .5; } .file .kind { display: none; } .file b { font-weight: 700; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .file p { font-size: 13px; color: var(--soft); } .file .where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .file .where::before { content: '→ '; }
+  .drop { position: relative; width: 32px; height: 32px; border-radius: 50%; } .drop::before, .drop::after { content: ''; position: absolute; left: 10px; top: 15px; width: 12px; height: 2px; border-radius: 1px; background: var(--soft); transform: rotate(45deg); } .drop::after { transform: rotate(-45deg); }
+  @media (hover: hover) { .drop:hover { background: var(--pill); } }
 
   .grip { position: absolute; z-index: 3; touch-action: none; }
   .grip.left { left: 0; top: 0; bottom: 0; width: 8px; cursor: ew-resize; } .grip.top { top: 0; left: 0; right: 0; height: 8px; cursor: ns-resize; }
@@ -133,7 +150,7 @@ export const PANEL_CSS = `
   .other, .card { display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: center; background: var(--tile); padding: 14px 16px; margin-bottom: 8px; border-radius: 26px; font-size: 14px; overflow-wrap: anywhere; } .other > div, .card > div { min-width: 0; } .other b, .card b { font-weight: 700; }
 
   .loose, .surplus, .saved { padding: 4px 20px 12px; } .loose h3, .surplus h3, .saved h3 { font-size: 15px; font-weight: 700; margin: 0 4px 8px; }
-  .loose.over-target { background: var(--wash); }
+  .files.over-target, .files.over-target .loose { background: var(--wash); }
   .card { cursor: grab; } .card .move { margin-top: 8px; }
   .surplus h3 { margin-bottom: 0; } .surplus > p { font-size: 13.5px; color: var(--soft); margin: 0 4px 8px; }
   .saved button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; background: var(--tile); min-height: 48px; padding: 10px 18px; margin-bottom: 6px; border-radius: 24px; text-align: left; font-size: 14px; font-weight: 700; }
@@ -146,6 +163,6 @@ export const PANEL_CSS = `
 
   @media (prefers-reduced-motion: reduce) {
     .thumb.above.work .leaf { animation: none; }
-    .panel, .main, .small, .dark, .link { transition: opacity 180ms; transform: none !important; }
+    .panel, .filled .files, .main, .small, .dark, .link { transition: opacity 180ms; transform: none !important; }
   }
 `;

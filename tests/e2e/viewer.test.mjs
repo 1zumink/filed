@@ -11,12 +11,16 @@ test('миниатюры: одна мерка, документ целиком, 
   await sharp(join(samples, MEDICAL)).toFile(join(samples, 'IMG_0001.jpg'));
   await writeFile(join(samples, 'битый.jpg'), Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]));
   const page = await pack(PHOTO, PASSPORT, MEDICAL, 'IMG_0001.jpg', 'битый.jpg');
-  const boxes = await inPanel(page, (root) => [...root.querySelectorAll('.panel .thumb')].map((t) => {
+  const boxes = await inPanel(page, (root) => [...root.querySelectorAll('.panel .thumb:not(.file *)')].map((t) => {
     const leaf = t.querySelector('.leaf').getBoundingClientRect();
     return { name: t.title, w: t.offsetWidth, h: t.offsetHeight, ratio: leaf.width / leaf.height, long: Math.max(leaf.width / 92, leaf.height / 112), drawn: !!t.querySelector('canvas') };
   }));
   assert.equal(boxes.length, 5);
   for (const b of boxes) assert.deepEqual([b.w, b.h], [92, 112], b.name);
+  // Разложенные видны ещё и в колонке файлов, вдвое мельче.
+  const small = await inPanel(page, (root) => [...root.querySelectorAll('.file .thumb')].map((t) => { const { width, height } = t.getBoundingClientRect(); return [t.title, Math.round(width), Math.round(height), !!t.querySelector('canvas')]; }));
+  assert.deepEqual(small.map(([name]) => name).sort(), [PHOTO, PASSPORT, MEDICAL].sort());
+  for (const [name, w, h, drawn] of small) assert.deepEqual([w, h, drawn], [46, 56, true], name);
   const of = (name) => boxes.find((b) => b.name === name);
   assert.ok(Math.abs(of(PHOTO).ratio - 0.75) < 0.03, 'фото 3×4 не обрезано');
   if (hasGs) assert.ok(Math.abs(of(PASSPORT).ratio - 841.89 / 595.28) < 0.03, 'альбомный паспорт не обрезан');

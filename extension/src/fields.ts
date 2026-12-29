@@ -39,14 +39,22 @@ function nearText(input: HTMLInputElement): string {
   return clean(`${best} ${byIds(input.getAttribute('aria-describedby'))}`).slice(0, 900);
 }
 
+/** Имена файлов, которые мы вставили. Многие сайты пишут их прямо в подпись поля. */
+const inserted = new Set<string>();
+export const noteInserted = (files: File[]) => files.forEach((f) => inserted.add(clean(f.name)));
+const withoutNames = (label: string) => clean([...inserted].reduce((text, name) => text.replaceAll(name, ' '), label));
+
+/** Каким поле было до того, как в него что-то положили. */
+const known = new WeakMap<HTMLInputElement, { stable: string; key: string; label: string; text: string }>();
+
 /** Подпись поля глазами человека: label, aria, иначе ближайший осмысленный текст. */
 export function labelOf(input: HTMLInputElement): string {
-  const label = clean([...(input.labels ?? [])].map((l) => l.textContent).join(' '))
+  const label = withoutNames([...(input.labels ?? [])].map((l) => l.textContent).join(' '))
     || byIds(input.getAttribute('aria-labelledby'))
     || clean(input.getAttribute('aria-label') ?? input.title);
   if (label) return label.slice(0, 200);
   for (const block of ownBlocks(input)) {
-    const text = textOf(block);
+    const text = withoutNames(textOf(block));
     if (text) return text.slice(0, 120);
   }
   return input.name || input.id || 'Поле без названия';
@@ -54,14 +62,29 @@ export function labelOf(input: HTMLInputElement): string {
 
 /** Скрытые поля берём намеренно: сайты часто прячут input за своей кнопкой. */
 export function findFields(root: ParentNode = document): FileField[] {
-  const seen = new Map<string, number>();
-  return [...root.querySelectorAll<HTMLInputElement>(FILE)].filter((input) => !input.disabled).map((input) => {
+  const inputs = [...root.querySelectorAll<HTMLInputElement>(FILE)].filter((input) => !input.disabled);
+  const now = inputs.map((input) => {
     const label = labelOf(input);
     // id вида «:r3:» React выдаёт заново при каждой загрузке, запоминать по нему нельзя.
     const stable = input.name || (/^[\w-]+$/.test(input.id) ? input.id : '');
-    const base = `${stable}|${label}`.slice(0, 280);
-    const n = (seen.get(base) ?? 0) + 1;
-    seen.set(base, n);
-    return { input, key: n > 1 ? `${base}#${n}` : base, label, accept: input.accept.slice(0, 500), multiple: input.multiple, text: nearText(input) };
+    const was = known.get(input);
+    // Файл выбран, и подпись поменялась: это то же поле, а не новое.
+    const same = was && was.stable === stable && (label.includes(was.label) || !!input.files?.length);
+    return { input, stable, label, was: same ? was : undefined };
+  });
+  const taken = new Set(now.flatMap(({ was }) => was?.key ?? []));
+  return now.map(({ input, stable, label, was }) => {
+    let field = was;
+    // Лимит могли дописать позже, пока поле пустое. После выбора файла рядом уже чужой текст.
+    if (field && label === field.label && !input.files?.length) field.text = nearText(input);
+    if (!field) {
+      const base = `${stable}|${label}`.slice(0, 280);
+      let key = base;
+      for (let n = 2; taken.has(key); n++) key = `${base}#${n}`;
+      taken.add(key);
+      field = { stable, key, label, text: nearText(input) };
+      known.set(input, field);
+    }
+    return { input, key: field.key, label: field.label, accept: input.accept.slice(0, 500), multiple: input.multiple, text: field.text };
   });
 }
