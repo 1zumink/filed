@@ -1,3 +1,5 @@
+name: filed
+
 services:
   app:
     build: { context: ., target: app }

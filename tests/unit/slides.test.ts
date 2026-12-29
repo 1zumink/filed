@@ -165,7 +165,7 @@ test('сервер: PPTX можно посмотреть, а после удал
   const info = await s.call('GET', `/documents/${id}/info/original`);
   assert.equal(info.data.kind, 'pdf');
   assert.equal(info.data.pages.length, 3);
-  const headers = { 'x-prolezet': '1', host: '127.0.0.1' };
+  const headers = { 'x-filed': '1', host: '127.0.0.1' };
   for (const url of [`/api/documents/${id}/thumb/original`, `/api/documents/${id}/thumb/original?page=2`, `/api/documents/${id}/page/original/3?dpi=150&from=0&length=1000`]) {
     assert.equal((await s.app.inject({ method: 'GET', url, headers })).statusCode, 200, url);
   }

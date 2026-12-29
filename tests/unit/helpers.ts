@@ -10,13 +10,13 @@ export const hasGs = spawnSync(process.env.GS_PATH || 'gs', ['--version']).statu
 /** В Docker Ghostscript обязан быть, там пропуск считается провалом. */
 export const skipGs = !hasGs && process.env.REQUIRE_GS !== '1' ? 'нет Ghostscript, запусти тесты в Docker' : false;
 
-export async function start(options: Parameters<typeof buildApp>[2] = {}, extra: Partial<Config> = {}, dir = mkdtempSync(join(tmpdir(), 'prolezet-test-'))) {
+export async function start(options: Parameters<typeof buildApp>[2] = {}, extra: Partial<Config> = {}, dir = mkdtempSync(join(tmpdir(), 'filed-test-'))) {
   mkdirSync(join(dir, 'files'), { recursive: true });
   mkdirSync(join(dir, 'demo'), { recursive: true });
   const config = { ...loadConfig(), dataDir: dir, ...extra };
   const db = openDb(join(dir, 'test.db'));
   const built = await buildApp(config, db, { demoDir: join(dir, 'demo'), backoffMs: 10, ...options });
-  const headers = { 'x-prolezet': '1', host: '127.0.0.1' };
+  const headers = { 'x-filed': '1', host: '127.0.0.1' };
   const call = async (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object) => {
     const r = await built.app.inject({ method, url: `/api${url}`, headers, ...(payload ? { payload } : {}) });
     return { status: r.statusCode, data: r.json() };

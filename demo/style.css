@@ -43,5 +43,4 @@ button.secondary:hover { background: #e0e7ff; color: #0029cc; }
   from { transform: translate(590px, 0) scaleY(1.24) rotate(-180deg) translate(-590px, 0) rotate(180deg) scaleY(0.8065); }
   to { transform: translate(590px, 0) scaleY(1.24) rotate(0deg) translate(-590px, 0) rotate(0deg) scaleY(0.8065); }
 }
-.slogan { margin: 0 0 28px; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .intro .e, .intro .l { animation: none; } }

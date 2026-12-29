@@ -19,7 +19,7 @@ test('после обновления расширения старая вкла
   await page.keyboard.press('Home');
   await page.click($('[data-act=close]'));
   await page.click($('[data-act=open]'));
-  await page.waitForFunction(() => /Перезагрузи страницу/.test(document.querySelector('prolezet-panel').shadowRoot.querySelector('[role=alert]').textContent), { timeout: 5000 });
+  await page.waitForFunction(() => /Перезагрузи страницу/.test(document.querySelector('filed-panel').shadowRoot.querySelector('[role=alert]').textContent), { timeout: 5000 });
   assert.deepEqual(errors, []);
   await page.close();
 });

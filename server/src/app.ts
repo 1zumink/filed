@@ -46,7 +46,7 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
     if (!request.url.startsWith('/api/')) return;
     const { origin } = request.headers;
     // Обычная страница не может послать этот заголовок без CORS-разрешения, а мы его никому не даём.
-    const ours = request.headers['x-prolezet'] === '1' && (!origin || origin === `chrome-extension://${config.extensionId}`);
+    const ours = request.headers['x-filed'] === '1' && (!origin || origin === `chrome-extension://${config.extensionId}`);
     if (!ours) return reply.code(403).send({ error: 'Доступ только для расширения Filed' });
     reply.header('cache-control', 'no-store');
   });

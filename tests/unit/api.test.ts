@@ -40,7 +40,7 @@ test('пачка → раскладка → обработка → сохран�
   view = await s.settle(set.id);
   assert.equal(view.ready, 3);
 
-  const file = await s.app.inject({ url: `/api/documents/${byName['passport.jpg'].id}/file/result?from=0&length=1000`, headers: { 'x-prolezet': '1', host: 'localhost' } });
+  const file = await s.app.inject({ url: `/api/documents/${byName['passport.jpg'].id}/file/result?from=0&length=1000`, headers: { 'x-filed': '1', host: 'localhost' } });
   assert.equal(file.rawPayload.length, 1000);
   assert.equal(Number(file.headers['x-total']), byName['passport.jpg'].job.result.size);
 
@@ -137,9 +137,9 @@ test('чужим сайтам и слишком большим файлам от
   const s = await start({}, { maxInputBytes: 10_000 });
   const get = (headers: Record<string, string>) => s.app.inject({ url: '/api/sets', headers: { host: '127.0.0.1:4400', ...headers } }).then((r) => r.statusCode);
   assert.equal(await get({}), 403);
-  assert.equal(await get({ 'x-prolezet': '1', origin: 'https://evil.test' }), 403);
-  assert.equal(await get({ 'x-prolezet': '1', host: 'evil.test' }), 403);
-  assert.equal(await get({ 'x-prolezet': '1', origin: `chrome-extension://${s.config.extensionId}` }), 200);
+  assert.equal(await get({ 'x-filed': '1', origin: 'https://evil.test' }), 403);
+  assert.equal(await get({ 'x-filed': '1', host: 'evil.test' }), 403);
+  assert.equal(await get({ 'x-filed': '1', origin: `chrome-extension://${s.config.extensionId}` }), 200);
   const set = (await s.call('POST', '/sets', form)).data;
   assert.equal((await s.upload(set.id, 'big.jpg', passport)).status, 413);
   await s.close();

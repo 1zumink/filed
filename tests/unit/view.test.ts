@@ -10,7 +10,7 @@ import { Viewer } from '../../server/src/view.ts';
 import { skipGs } from './helpers.ts';
 
 let dir: string;
-before(async () => { dir = await mkdtemp(join(tmpdir(), 'prolezet-view-')); });
+before(async () => { dir = await mkdtemp(join(tmpdir(), 'filed-view-')); });
 after(() => rm(dir, { recursive: true, force: true }));
 
 async function pdf() {

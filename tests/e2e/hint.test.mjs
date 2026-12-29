@@ -13,7 +13,7 @@ const visit = async (prepare) => {
   return page;
 };
 const words = (page) => page.$eval($('.launcher'), (el) => el.innerText.split('\n').filter(Boolean));
-const gone = async (page) => (await page.$('prolezet-panel')) === null;
+const gone = async (page) => (await page.$('filed-panel')) === null;
 
 test('подсказка не открывает панель сама, крестик убирает её на сайте, значок возвращает', async () => {
   let page = await visit();

@@ -55,7 +55,7 @@ test('стили сайта не протекают в панель', async () =
   }));
   const page = await open('/', styled);
   await until(page, /^Кидай/);
-  const look = await page.$eval($('.panel'), (el) => { const s = getComputedStyle(el); const host = getComputedStyle(el.getRootNode().host); return [s.fontFamily.includes('Prolezet Manrope'), s.letterSpacing, s.textTransform, s.color, s.backgroundColor, host.position]; });
+  const look = await page.$eval($('.panel'), (el) => { const s = getComputedStyle(el); const host = getComputedStyle(el.getRootNode().host); return [s.fontFamily.includes('Filed Manrope'), s.letterSpacing, s.textTransform, s.color, s.backgroundColor, host.position]; });
   assert.deepEqual(look, [true, 'normal', 'none', 'rgb(29, 29, 29)', 'rgb(244, 244, 244)', 'fixed']);
   await page.close();
 });

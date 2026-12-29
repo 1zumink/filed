@@ -6,7 +6,7 @@ import { wait } from './viewing.mjs';
 
 const row = (rest = '') => $(`[data-field^="passport|"]${rest}`);
 const rule = (page) => page.$eval(row(' .rule'), (el) => el.firstChild.textContent);
-const shows = (page, text) => page.waitForFunction((t) => document.querySelector('prolezet-panel').shadowRoot.querySelector('[data-field^="passport|"] .rule').firstChild.textContent === t, { timeout: 6000 }, text);
+const shows = (page, text) => page.waitForFunction((t) => document.querySelector('filed-panel').shadowRoot.querySelector('[data-field^="passport|"] .rule').firstChild.textContent === t, { timeout: 6000 }, text);
 const silent = (page) => page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => { document.querySelector('label[for=passport] + .hint').textContent = 'PDF'; }));
 async function type(page, value, unit) {
   await page.$eval(row(' .ask input'), (el) => { el.value = ''; });
@@ -41,7 +41,7 @@ test('лимит пишут в КБ, МБ или ГБ, а запомненный
   await type(page, '0,2', '1000000');
   await page.keyboard.press('Enter');
   await shows(page, 'PDF, до 200 КБ');
-  await page.waitForFunction(() => /→ (\d+) КБ/.exec(document.querySelector('prolezet-panel').shadowRoot.querySelector('[data-field^="passport|"] .state').textContent)?.[1] <= 200, { timeout: 10_000 });
+  await page.waitForFunction(() => /→ (\d+) КБ/.exec(document.querySelector('filed-panel').shadowRoot.querySelector('[data-field^="passport|"] .state').textContent)?.[1] <= 200, { timeout: 10_000 });
   await page.close();
 
   page = await open('/', silent);

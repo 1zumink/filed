@@ -2,7 +2,7 @@
 import { $, browser, drop, open, until } from './harness.mjs';
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-export const inPanel = (page, fn, ...args) => page.evaluate(`(${fn})(document.querySelector('prolezet-panel').shadowRoot, ...${JSON.stringify(args)})`);
+export const inPanel = (page, fn, ...args) => page.evaluate(`(${fn})(document.querySelector('filed-panel').shadowRoot, ...${JSON.stringify(args)})`);
 export const isOpen = (page) => inPanel(page, (root) => root.querySelector('.viewer').open);
 export const waitOpen = async (page, open) => { for (let i = 0; i < 60; i++) { if ((await isOpen(page)) === open) return; await wait(50); } throw new Error(open ? 'просмотр не открылся' : 'просмотр не закрылся'); };
 export const title = (page) => page.$eval($('.v-title strong'), (el) => el.textContent);

@@ -5,7 +5,7 @@ import { $, drop, open, shot, until } from './harness.mjs';
 import { inPanel, ready, wait, waitOpen } from './viewing.mjs';
 
 const WIDE = 'фото широкое.jpg';
-const row = (page, name) => page.evaluate((n) => { const r = [...document.querySelector('prolezet-panel').shadowRoot.querySelectorAll('.row')].find((x) => x.querySelector('h3').textContent === n); return { status: r.dataset.status, state: r.querySelector('.state')?.textContent, rule: r.querySelector('.rule').textContent, crop: !r.querySelector('.crop').hidden, says: r.querySelector('.c-says')?.textContent }; }, name);
+const row = (page, name) => page.evaluate((n) => { const r = [...document.querySelector('filed-panel').shadowRoot.querySelectorAll('.row')].find((x) => x.querySelector('h3').textContent === n); return { status: r.dataset.status, state: r.querySelector('.state')?.textContent, rule: r.querySelector('.rule').textContent, crop: !r.querySelector('.crop').hidden, says: r.querySelector('.c-says')?.textContent }; }, name);
 const PASS = 'Фотография на пропуск', PROFILE = 'Аватар для личного кабинета';
 const settled = async (page) => { await wait(400); for (let i = 0; i < 100; i++) { if ((await row(page, PASS)).status === 'done') return wait(900); await wait(100); } throw new Error('не досчитал'); };
 const act = (page, name) => page.$($(`.row[data-status=done] [data-act=${name}]`));

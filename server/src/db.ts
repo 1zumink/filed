@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, renameSync } from 'node:fs';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export type Db = DatabaseSync;
@@ -102,6 +104,16 @@ const MIGRATIONS = [
    ALTER TABLE jobs ADD COLUMN crop TEXT;
    ALTER TABLE jobs ADD COLUMN cut TEXT;`,
 ];
+
+/** Проект переименовали, а комплекты должны остаться: единственную базу с прежним именем переносим под новое вместе с журналом. */
+export function findDb(dir: string): string {
+  const path = join(dir, 'filed.db');
+  if (existsSync(path)) return path;
+  const old = readdirSync(dir).filter((name) => name.endsWith('.db'));
+  // Сама база последней: если нас прервут, при следующем запуске перенос продолжится.
+  if (old.length === 1) for (const part of ['-wal', '-shm', '']) if (existsSync(join(dir, old[0]! + part))) renameSync(join(dir, old[0]! + part), path + part);
+  return path;
+}
 
 export function openDb(path: string): Db {
   const db = new DatabaseSync(path);

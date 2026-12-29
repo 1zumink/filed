@@ -147,9 +147,9 @@ test('спокойный режим без полёта, ошибка загру
 
   // Файл пропал с сервера: просмотр объясняет и предлагает повторить.
   const id = await (await thumb(page, PHOTO)).evaluate((el) => el.dataset.thumb);
-  await fetch(`${base.replace('localhost', '127.0.0.1')}/api/documents/${id}`, { method: 'DELETE', headers: { 'x-prolezet': '1' } });
+  await fetch(`${base.replace('localhost', '127.0.0.1')}/api/documents/${id}`, { method: 'DELETE', headers: { 'x-filed': '1' } });
   await (await thumb(page, PHOTO)).click();
-  await page.waitForFunction(() => /Повторить/.test(document.querySelector('prolezet-panel').shadowRoot.querySelector('.v-note').textContent), { timeout: 5000 });
+  await page.waitForFunction(() => /Повторить/.test(document.querySelector('filed-panel').shadowRoot.querySelector('.v-note').textContent), { timeout: 5000 });
   await shot(page, 'viewer-error');
   await page.close();
 });

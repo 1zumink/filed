@@ -1,8 +1,8 @@
 // Перенос мышкой. Картинку под курсором рисуем сами: Chrome таскает полупрозрачный снимок всей карточки.
 import { h } from './dom';
 
-export const DOCUMENT = 'application/x-prolezet-document';
-export const PAGE = 'application/x-prolezet-page';
+export const DOCUMENT = 'application/x-filed-document';
+export const PAGE = 'application/x-filed-page';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const EASE = 'cubic-bezier(0.23, 1, 0.32, 1)';

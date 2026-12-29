@@ -17,14 +17,14 @@ test('пачка → раскладка → обработка → вставк�
   await new Promise((r) => setTimeout(r, 900));
   await shot(page, 'panel');
   await page.click($('[data-act=insert]'));
-  await page.waitForFunction((n) => document.querySelector('prolezet-panel').shadowRoot.querySelectorAll('[data-insert=inserted]').length === n, {}, ready + 1);
+  await page.waitForFunction((n) => document.querySelector('filed-panel').shadowRoot.querySelectorAll('[data-insert=inserted]').length === n, {}, ready + 1);
   await page.click('button[type=submit]');
   await page.waitForSelector('#result:not([hidden])');
   assert.equal(await page.$eval('#result', (el) => el.dataset.accepted), String(ready + 1));
   await shot(page, 'inserted');
   await page.click($('[data-act=name]'));
   await page.click($('[data-act=save]'));
-  await page.waitForFunction(() => document.querySelector('prolezet-panel').shadowRoot.textContent.includes('Сохранён:'));
+  await page.waitForFunction(() => document.querySelector('filed-panel').shadowRoot.textContent.includes('Сохранён:'));
   await page.close();
 });
 
@@ -86,7 +86,7 @@ test('файл, который человек приложил сам, не пе
 });
 
 test('комплект пропал с сервера при открытой вкладке: файл всё равно ложится', async () => {
-  const api = (path, method = 'GET') => fetch(`${base.replace('localhost', '127.0.0.1')}/api${path}`, { method, headers: { 'x-prolezet': '1' } });
+  const api = (path, method = 'GET') => fetch(`${base.replace('localhost', '127.0.0.1')}/api${path}`, { method, headers: { 'x-filed': '1' } });
   // Номер черновика узнаём из ответа сервера панели, а не из её внутренностей.
   const page = await open('/');
   await until(page, /^Кидай/);
@@ -117,6 +117,6 @@ test('сервер упал: панель говорит об этом, а не 
   await until(page, /^Кидай/);
   await server.app.close();
   await drop(page, LETTER);
-  await page.waitForFunction(() => document.querySelector('prolezet-panel').shadowRoot.textContent.includes('docker compose up'));
+  await page.waitForFunction(() => document.querySelector('filed-panel').shadowRoot.textContent.includes('docker compose up'));
   await page.close();
 });

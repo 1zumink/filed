@@ -6,7 +6,7 @@ declare const API: string;
 const uploads = new Map<string, Uint8Array<ArrayBuffer>[]>();
 
 async function call(path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(`${API}${path}`, { ...init, headers: { ...init.headers, 'x-prolezet': '1' }, signal: AbortSignal.timeout(60_000) });
+  const response = await fetch(`${API}${path}`, { ...init, headers: { ...init.headers, 'x-filed': '1' }, signal: AbortSignal.timeout(60_000) });
   if (!response.ok) {
     const { error } = await response.json().catch(() => ({ error: `Сервер ответил ${response.status}` }));
     throw Object.assign(new Error(error), { status: response.status });

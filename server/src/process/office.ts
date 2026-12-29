@@ -38,7 +38,7 @@ const PROFILE = `<?xml version="1.0" encoding="UTF-8"?>
 const NOWHERE = 'http://127.0.0.1:9';
 
 export async function slidesToPdf(input: Uint8Array, { sofficePath = 'soffice', sofficeTimeoutMs = 90_000 }: GsOptions): Promise<Buffer> {
-  const dir = await mkdtemp(join(tmpdir(), 'prolezet-'));
+  const dir = await mkdtemp(join(tmpdir(), 'filed-'));
   try {
     await mkdir(join(dir, 'profile', 'user'), { recursive: true });
     await writeFile(join(dir, 'profile', 'user', 'registrymodifications.xcu'), PROFILE);

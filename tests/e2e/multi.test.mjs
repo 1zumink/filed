@@ -72,7 +72,7 @@ test('паспорт из двух картинок: вопрос, порядо�
   await page.click(row('passport', ' [data-act=join]'));
   await wait(200);
   await until(page, /^2 из 5 готовы/);
-  await page.waitForFunction(() => { const r = document.querySelector('prolezet-panel').shadowRoot.querySelector('[data-field^="passport|"]'); return r.dataset.status === 'done' && r.querySelector('.tile')?.dataset.page === 'паспорт_1.jpg'; }, { timeout: 8000 });
+  await page.waitForFunction(() => { const r = document.querySelector('filed-panel').shadowRoot.querySelector('[data-field^="passport|"]'); return r.dataset.status === 'done' && r.querySelector('.tile')?.dataset.page === 'паспорт_1.jpg'; }, { timeout: 8000 });
 
   await page.click($('[data-act=insert]'));
   await until(page, /^2 из 5 в форме/);
@@ -108,11 +108,11 @@ test('второй файл в занятое поле: перетаскиван
   await page.click(row('passport', ' .tile:nth-child(1) [data-act=later]'));
   const loose = await page.$($('[data-loose="бумага.jpg"] select'));
   await loose.select(await loose.$$eval('option', (o) => o.find((x) => x.value.startsWith('passport')).value));
-  await page.waitForFunction(() => document.querySelector('prolezet-panel').shadowRoot.querySelectorAll('.tile').length === 3);
+  await page.waitForFunction(() => document.querySelector('filed-panel').shadowRoot.querySelectorAll('.tile').length === 3);
   assert.deepEqual(await order(page, 'passport'), ['лист.jpg', PASSPORT, 'бумага.jpg']);
 
   await choose(page, 'passport', PAIR[0]);
-  await page.waitForFunction(() => document.querySelector('prolezet-panel').shadowRoot.querySelectorAll('.tile').length === 4);
+  await page.waitForFunction(() => document.querySelector('filed-panel').shadowRoot.querySelectorAll('.tile').length === 4);
 
   // Мышкой страницы тоже переставляются.
   const [a, b] = await Promise.all([1, 3].map(async (n) => (await page.$(row('passport', ` .tile:nth-child(${n})`))).boundingBox()));

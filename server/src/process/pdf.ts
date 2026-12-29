@@ -52,7 +52,7 @@ export function runGs(args: string[], { gsPath, gsTimeoutMs }: GsOptions): Promi
 }
 
 export async function withFiles<T>(input: Uint8Array, work: (source: string, output: string) => Promise<T>): Promise<T> {
-  const dir = await mkdtemp(join(tmpdir(), 'prolezet-'));
+  const dir = await mkdtemp(join(tmpdir(), 'filed-'));
   try {
     const source = join(dir, 'in.pdf');
     await writeFile(source, input, { mode: 0o600 });

@@ -24,7 +24,7 @@ async function opened(action) {
 /** Свой комплект под своим именем: на общем сервере рядом могут лежать чужие. */
 const NAME = `Мой набор ${process.pid}`;
 const mine = async (page, act) => {
-  await page.waitForFunction((name) => [...(document.querySelector('prolezet-panel')?.shadowRoot.querySelectorAll('[data-set]') ?? [])].some((el) => el.textContent.includes(name)), { timeout: 8000 }, NAME);
+  await page.waitForFunction((name) => [...(document.querySelector('filed-panel')?.shadowRoot.querySelectorAll('[data-set]') ?? [])].some((el) => el.textContent.includes(name)), { timeout: 8000 }, NAME);
   for (const card of await page.$$($('[data-set]'))) if (await card.evaluate((el, name) => el.textContent.includes(name), NAME)) return card.$(`[data-act=${act}]`);
 };
 async function save() {
@@ -34,7 +34,7 @@ async function save() {
   await page.click($('[data-act=name]'));
   await page.$eval($('[data-focus=name][type=text]'), (el, name) => { el.value = name; }, NAME);
   await page.click($('[data-act=save]'));
-  await page.waitForFunction(() => document.querySelector('prolezet-panel').shadowRoot.textContent.includes('Сохранён:'));
+  await page.waitForFunction(() => document.querySelector('filed-panel').shadowRoot.textContent.includes('Сохранён:'));
   await page.close();
 }
 
@@ -99,7 +99,7 @@ test('страница без формы: значок показывает ко
   await page.bringToFront();
   await page.keyboard.press('Escape');
   await page.click($('[data-act=close]')).catch(() => {});
-  await page.waitForFunction(() => !document.querySelector('prolezet-panel'));
+  await page.waitForFunction(() => !document.querySelector('filed-panel'));
   await page.close();
 });
 
@@ -175,11 +175,11 @@ test('файл с непонятным именем, положенный рук
   await page.click($('[data-act=name]'));
   await page.$eval($('[data-focus=name][type=text]'), (el) => { el.value = 'С фоткой'; });
   await page.click($('[data-act=save]'));
-  await page.waitForFunction(() => document.querySelector('prolezet-panel').shadowRoot.textContent.includes('Сохранён: С фоткой'));
+  await page.waitForFunction(() => document.querySelector('filed-panel').shadowRoot.textContent.includes('Сохранён: С фоткой'));
   await page.close();
   page = await open('/');
   await until(page, /^Кидай/);
-  await page.evaluate(() => [...document.querySelector('prolezet-panel').shadowRoot.querySelectorAll('[data-act=reuse]')].find((b) => b.textContent.includes('С фоткой')).click());
+  await page.evaluate(() => [...document.querySelector('filed-panel').shadowRoot.querySelectorAll('[data-act=reuse]')].find((b) => b.textContent.includes('С фоткой')).click());
   await until(page, /^1 из 5 готов\./);
   assert.deepEqual(await fields(page), ['photo']);
   assert.equal(await page.$($('[data-loose]')), null);

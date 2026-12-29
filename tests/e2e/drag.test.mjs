@@ -44,7 +44,7 @@ test('фото вынимается из карточки, едет за мыш�
   await shot(page, 'drag-over');
   // Пока файл ужимается, лист стоит ровно над плиткой.
   await page.evaluate(() => {
-    const sheet = document.querySelector('prolezet-panel').shadowRoot.querySelector('[data-field^="photo|"] .sheet');
+    const sheet = document.querySelector('filed-panel').shadowRoot.querySelector('[data-field^="photo|"] .sheet');
     const mid = (el) => { const r = el.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; };
     window.off = [];
     const look = () => { const leaf = sheet.querySelector('.thumb.work .leaf'); if (leaf) { const [a, b] = [mid(leaf), mid(sheet.querySelector('.hole'))]; window.off.push(Math.hypot(a[0] - b[0], a[1] - b[1])); } window.watching = requestAnimationFrame(look); };

@@ -212,7 +212,7 @@ test('сохранённый комплект помнит состав и по�
 });
 
 test('база прежней версии открывается, комплект на месте и умеет новое', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'prolezet-old-'));
+  const dir = mkdtempSync(join(tmpdir(), 'filed-old-'));
   const schema = await readFile(new URL('./fixtures/schema-0.sql', import.meta.url), 'utf8');
   const db = new DatabaseSync(join(dir, 'test.db'));
   db.exec(schema);

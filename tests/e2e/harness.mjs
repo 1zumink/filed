@@ -13,7 +13,7 @@ import { openDb } from '../../server/src/db.ts';
 // E2E_URL=http://localhost:4400: проверяем уже запущенный контейнер и расширение из E2E_EXTENSION.
 export const external = process.env.E2E_URL;
 export const hasGs = !!external || spawnSync(process.env.GS_PATH || 'gs', ['--version']).status === 0;
-const dir = mkdtempSync(join(tmpdir(), 'prolezet-e2e-'));
+const dir = mkdtempSync(join(tmpdir(), 'filed-e2e-'));
 export const samples = join(dir, 'samples');
 export const PHOTO = 'фото 3x4.png', PASSPORT = 'паспорт_скан.jpg', DIPLOMA = 'Diplom_s_prilozheniem.pdf', LETTER = 'Мотивационное письмо.pdf', MEDICAL = 'spravka_086.jpg';
 export let browser, server, db, base;
@@ -50,7 +50,7 @@ after(async () => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-export const $ = (selector) => `prolezet-panel >>> ${selector}`;
+export const $ = (selector) => `filed-panel >>> ${selector}`;
 export const status = (page) => page.$eval($('[role=status]'), (el) => [...el.children].map((c) => c.textContent).join('. '));
 export async function until(page, pattern) {
   const end = Date.now() + 15_000;

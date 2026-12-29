@@ -2,13 +2,13 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
-import { openDb } from './db.ts';
+import { findDb, openDb } from './db.ts';
 
 try { process.loadEnvFile(); } catch { /* .env необязателен */ }
 
 const config = loadConfig();
 mkdirSync(join(config.dataDir, 'files'), { recursive: true, mode: 0o700 });
-const db = openDb(join(config.dataDir, 'prolezet.db'));
+const db = openDb(findDb(config.dataDir));
 const { app } = await buildApp(config, db);
 
 try {

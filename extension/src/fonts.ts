@@ -2,7 +2,7 @@ import cyrillic from '@fontsource-variable/manrope/files/manrope-cyrillic-wght-n
 import arrows from '@fontsource-variable/manrope/files/manrope-extra-wght-normal.woff2';
 import latin from '@fontsource-variable/manrope/files/manrope-latin-wght-normal.woff2';
 
-export const FONT = 'Prolezet Manrope';
+export const FONT = 'Filed Manrope';
 let loaded = false;
 
 /** Шрифт из памяти, а не по ссылке: чужой CSP его не остановит. */

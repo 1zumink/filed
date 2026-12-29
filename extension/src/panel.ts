@@ -22,7 +22,7 @@ function markIcon() {
 }
 
 export class Panel {
-  readonly host = document.createElement('prolezet-panel');
+  readonly host = document.createElement('filed-panel');
   private readonly root = this.host.attachShadow({ mode: 'open' });
   private readonly session: Session;
   private readonly rows = new Map<string, Row>();
