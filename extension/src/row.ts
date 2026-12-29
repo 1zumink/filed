@@ -7,7 +7,7 @@ import type { InsertMark, Session } from './session';
 import { Thumb } from './thumbs';
 
 const SHRINK_MS = 560;
-/** Пока файл не ужат, лист больше дырки. */
+/** Пока файл не ужат, документ больше плитки. */
 const BIG = 1.24;
 const RETRY = new Set(['timeout', 'gs_start', 'gs_killed', 'internal', 'crashed']);
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -138,7 +138,7 @@ export class Row {
     const failed = doc.job?.status === 'failed' ? doc.job.problem : null;
     return h('div', { className: 'other', data: { other: doc.name } }, new Thumb(doc, this.view).el, h('div', {},
       h('b', {}, doc.name),
-      h('p', { className: 'state' }, failed ? h('span', { className: 'tag' }, 'Не вышло') : stateOf(doc)),
+      h('p', { className: `state ${tone(doc)}` }, failed ? h('span', { className: 'tag' }, 'Не вышло') : stateOf(doc)),
       failed && h('p', { className: 'why' }, `${failed.text}.`),
       h('div', { className: 'acts' },
         failed?.code === 'signed' && h('button', { className: 'link', textContent: 'Ужать без подписи', onclick: () => void this.session.retry(doc.id, true) }),
@@ -153,7 +153,7 @@ export class Row {
       data: { focus: `crop-${doc.id}`, act: 'crop' }, onclick: () => { this.cropping = on ? null : doc.id; this.repaint(); } });
   }
 
-  // ---------- лист и дырка ----------
+  // ---------- документ и плитка ----------
 
   private place(doc: DocumentView | undefined, animate: boolean) {
     if (this.doc && this.doc.id !== doc?.id) { this.doc.thumb.el.remove(); this.doc = null; }
@@ -162,6 +162,7 @@ export class Row {
     if (!this.doc) {
       const thumb = new Thumb(doc, this.view);
       draggable(thumb.el, doc);
+      this.sheet.append(thumb.el);
       this.doc = { id: doc.id, thumb, phase: 'above' };
       if (status === 'done' && !animate) return this.settle();
       this.lift(BIG);
@@ -171,7 +172,7 @@ export class Row {
     const working = status === 'queued' || status === 'running';
 
     if (working && this.doc.phase !== 'above') {
-      // Файл пересчитывают: лист снова сверху и больше дырки.
+      // Файл пересчитывают: документ снова больше плитки.
       this.doc.phase = 'above';
       this.lift(BIG);
     } else if (status === 'failed' && this.doc.phase !== 'stuck') {
@@ -190,28 +191,19 @@ export class Row {
     thumb.el.classList.toggle('work', working);
   }
 
-  /** Лист лежит поверх картона. */
+  /** Документ висит над плиткой. */
   private lift(scale: number, turn = 0) {
     const { el } = this.doc!.thumb;
     el.classList.add('above');
     el.style.transform = at(scale, turn);
-    this.put(this.el, el);
   }
 
-  /** Лист уходит под картон: дальше его видно только через дырку. */
+  /** Документ лёг в плитку. */
   private settle() {
     const { el } = this.doc!.thumb;
     this.doc!.phase = 'in';
     el.classList.remove('above', 'work');
     el.style.transform = at(1);
-    this.put(this.sheet, el);
-  }
-
-  /** Перенос узла сбрасывает фокус, а человек мог стоять на миниатюре с клавиатуры. */
-  private put(parent: HTMLElement, el: HTMLElement) {
-    const focused = (el.getRootNode() as ShadowRoot).activeElement === el;
-    parent.prepend(el);
-    if (focused) el.focus({ preventScroll: true });
   }
 
   // ---------- слова ----------
@@ -230,7 +222,7 @@ export class Row {
         h('div', { className: 'acts' }, act('Ещё файл', () => this.pick(f.key, false), 'pick'))];
     }
     if (!doc) {
-      return [...head, ask, lost, h('p', { className: 'state' }, started && h('span', { className: 'tag' }, 'Не хватает')),
+      return [...head, ask, lost, h('p', { className: 'state none' }, started && 'Не хватает'),
         h('div', { className: 'acts' }, act('Добавить файл', () => this.pick(f.key, false), 'pick'))];
     }
     const state = failed ? h('span', { className: 'tag' }, failed.code === 'unreadable' ? 'Не влезает' : failed.code === 'signed' ? 'Нужно решить' : 'Не вышло')
@@ -238,7 +230,7 @@ export class Row {
     return [
       ...head, ask,
       docs.length > 1 && h('p', { className: 'rule' }, `${docs.length} ${plural(docs.length, 'файл', 'файла', 'файлов')}, каждый отдельно. Первый: ${doc.name}`),
-      h('p', { className: 'state' }, state), lost,
+      h('p', { className: `state ${tone(doc)}` }, state), lost,
       failed && h('p', { className: 'why' }, `${failed.text}.`),
       mark && h('p', { className: 'why', data: { insert: mark.status } },
         mark.status === 'inserted' ? 'Стоит в форме' : mark.status === 'taken' ? 'Сайт забрал файл себе' : `Не вставилось: ${mark.reason}. Скачай и приложи сам`),
@@ -277,6 +269,9 @@ export class Row {
     ];
   }
 }
+
+/** Какая точка стоит перед строкой: готово, в работе или никакой, если рядом плашка с ошибкой. */
+const tone = ({ job }: DocumentView) => (job?.status === 'failed' ? '' : job?.result ? 'done' : 'busy');
 
 /** «3 стр.» пишем, только когда страниц несколько. */
 function stateOf(doc: DocumentView): string {

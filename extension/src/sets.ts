@@ -7,11 +7,11 @@ import { BASE, TOKENS } from './style';
 
 const css = new CSSStyleSheet();
 css.replaceSync(`
-  :root { ${TOKENS} color-scheme: light; font: 16px/1.45 "${FONT}", system-ui, sans-serif; color: var(--ink); background: var(--sheet); }
+  :root { ${TOKENS} color-scheme: light; font: 16px/1.45 "${FONT}", system-ui, sans-serif; color: var(--ink); background: var(--bg); }
   ${BASE} ${LIBRARY_CSS}
   /* Chrome даёт страницам расширений свой мелкий шрифт на body. */
   body { margin: 0; font: inherit; color: inherit; } main { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
-  h1 { font-size: 40px; line-height: 1.05; letter-spacing: -.025em; margin: 0 0 10px; }
+  h1 { font-size: 32px; font-weight: 600; line-height: 1.1; letter-spacing: -.02em; margin: 0 0 10px; }
   code { font: 15px ui-monospace, monospace; user-select: all; }
 `);
 document.adoptedStyleSheets = [css];

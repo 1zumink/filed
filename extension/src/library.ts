@@ -4,14 +4,13 @@ import { h } from './dom';
 import { plural, size } from './format';
 
 export const LIBRARY_CSS = `
-  .lib h2 { font-size: 19px; line-height: 1.25; margin: 18px 0 8px; } .lib .lead { max-width: 60ch; font-size: 14.5px; margin-bottom: 10px; }
-  .lib article { background: var(--paper); padding: 14px 16px 12px; margin-bottom: 10px; border-radius: 3px; }
-  .lib article h3 { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; } .lib .meta { font-size: 14px; margin-bottom: 8px; overflow-wrap: anywhere; }
-  .lib li { list-style: none; display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; border-top: 1px solid #1c0f0a22; font-size: 14.5px; }
-  .lib li span:first-child { overflow-wrap: anywhere; min-width: 0; } .lib li span:last-child { white-space: nowrap; }
-  .lib .acts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; align-items: center; }
-  .lib .dark { background: var(--ink); color: #fff; font-weight: 600; padding: 0 14px; min-height: 36px; border-radius: 3px; }
-  .lib .void { border: 2px dashed var(--ink); border-radius: 4px; padding: 20px; margin-top: 10px; max-width: 60ch; } .lib .void h3 { font-size: 17px; }
+  .lib h2 { font-size: 15px; font-weight: 600; line-height: 1.25; margin: 18px 4px 8px; } .lib .lead { max-width: 60ch; font-size: 13.5px; color: var(--soft); margin: 0 4px 10px; }
+  .lib article { background: var(--tile); padding: 18px 20px; margin-bottom: 10px; border-radius: 26px; }
+  .lib article h3 { font-size: 16px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; } .lib .meta { font-size: 13.5px; color: var(--soft); margin: 2px 0 10px; overflow-wrap: anywhere; }
+  .lib li { list-style: none; display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; font-size: 14px; }
+  .lib li span:first-child { overflow-wrap: anywhere; min-width: 0; } .lib li span:last-child { white-space: nowrap; color: var(--soft); }
+  .lib .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; align-items: center; font-size: 14px; } .lib .acts .link { min-height: 36px; padding: 0 14px; }
+  .lib .void { background: var(--tile); border-radius: 26px; padding: 22px; margin-top: 10px; max-width: 60ch; } .lib .void h3 { font-size: 16px; font-weight: 600; margin-bottom: 4px; }
   .lib .wipe { margin-top: 26px; }
 `;
 
@@ -80,7 +79,7 @@ export class Library {
   private remover(text: string, question: string, action: () => Promise<unknown>) {
     const box = h('span', { className: 'acts', style: 'margin: 0' });
     const ask = () => {
-      const yes = h('button', { className: 'dark', textContent: 'Да, удалить', data: { act: 'confirm' }, onclick: async () => {
+      const yes = h('button', { className: 'dark bad', textContent: 'Да, удалить', data: { act: 'confirm' }, onclick: async () => {
         yes.disabled = true;
         try { await action(); await this.load(); this.options.changed(); } catch (error) { this.options.fail(error); }
       } });

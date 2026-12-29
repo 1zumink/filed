@@ -36,12 +36,12 @@ export class Panel {
     h('span', { className: 'cut' }, h('i')), h('span', { className: 'word' }, 'Собрать комплект'));
   private readonly input = h('input', { type: 'file', multiple: true, hidden: true, data: { role: 'files' } });
   private readonly head = new Part(h('div', { role: 'status' }));
-  private readonly notice = new Part(h('div', { className: 'solid notice', role: 'alert' }));
+  private readonly notice = new Part(h('div', { className: 'notice', role: 'alert' }));
   private readonly list = h('div', { className: 'rows' });
-  private readonly loose = new Part(h('div', { className: 'solid loose' }));
-  private readonly surplus = new Part(h('div', { className: 'solid surplus' }));
-  private readonly saved = new Part(h('div', { className: 'solid saved' }));
-  private readonly foot = new Part(h('div', { className: 'solid foot' }));
+  private readonly loose = new Part(h('div', { className: 'loose' }));
+  private readonly surplus = new Part(h('div', { className: 'surplus' }));
+  private readonly saved = new Part(h('div', { className: 'saved' }));
+  private readonly foot = new Part(h('div', { className: 'foot' }));
   private readonly library = new Library({
     take: () => (this.session.state.fields.length ? (id) => this.take(id) : null),
     here: location.origin + location.pathname,
@@ -49,11 +49,11 @@ export class Panel {
     changed: () => void this.session.refresh(),
     fail: (error) => void this.session.complain(error),
   });
-  private readonly back = h('div', { className: 'solid foot' }, h('button', { className: 'main', textContent: 'Назад к форме', data: { act: 'back' }, onclick: () => this.browse(false) }));
-  private readonly shelf = h('div', { className: 'scroll solid shelf' }, this.library.el);
-  private readonly work = h('div', { className: 'scroll' }, this.loose.el, this.saved.el, this.list, this.surplus.el, h('div', { className: 'solid fill' }));
+  private readonly back = h('div', { className: 'foot' }, h('button', { className: 'main', textContent: 'Назад к форме', data: { act: 'back' }, onclick: () => this.browse(false) }));
+  private readonly shelf = h('div', { className: 'scroll shelf' }, this.library.el);
+  private readonly work = h('div', { className: 'scroll' }, this.loose.el, this.saved.el, this.list, this.surplus.el);
   private readonly panel = h('section', { className: 'panel', ariaLabel: 'Пролезет', hidden: true },
-    h('div', { className: 'solid head' }, this.head.el, h('button', { className: 'close', ariaLabel: 'Свернуть', data: { act: 'close' }, onclick: () => this.toggle(false) })),
+    h('div', { className: 'head' }, this.head.el, h('button', { className: 'close', ariaLabel: 'Свернуть', data: { act: 'close' }, onclick: () => this.toggle(false) })),
     this.notice.el, this.work, this.shelf, this.foot.el, this.back, this.input);
 
   constructor(session: Session) {
@@ -134,7 +134,7 @@ export class Panel {
     this.work.hidden = this.browsing;
     this.shelf.hidden = !this.browsing;
     this.back.hidden = !this.browsing || !state.fields.length;
-    this.head.update(this.title(state), () => { const [title, sub] = this.title(state); return [h('h2', {}, title), sub && h('p', {}, sub)]; });
+    this.head.update(this.title(state), () => { const [title, sub] = this.title(state); return [h('h2', {}, title), sub && h('p', { className: /^Все (пролезли|в форме)$/.test(title) ? 'glow' : '' }, sub)]; });
     this.renderNotice(state);
     this.renderRows(state);
 
