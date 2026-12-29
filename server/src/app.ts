@@ -94,7 +94,7 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
   });
 
   app.post<{ Params: { id: string }; Body: { key: string; maxBytes: number | null } }>('/api/sets/:id/limit', {
-    schema: { params: id, body: body({ key: text(300), maxBytes: { type: ['integer', 'null'], minimum: 1000, maximum: 1_000_000_000 } }) },
+    schema: { params: id, body: body({ key: text(300), maxBytes: { type: ['integer', 'null'], minimum: 1000, maximum: 100_000_000_000 } }) },
   }, async (r) => sets.setLimit(r.params.id, r.body.key, r.body.maxBytes));
 
   app.post<{ Params: { id: string }; Body: { name: string } }>('/api/sets/:id/save', {

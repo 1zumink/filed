@@ -124,7 +124,8 @@ export const PANEL_CSS = `
   .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
   .ask { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin-top: 6px; font-size: 13.5px; }
   input[type=text], input[type=number], select { background: var(--tile); border: 1px solid var(--line); border-radius: 12px; min-height: 36px; padding: 0 10px; font-size: 14px; }
-  .ask input { width: 74px; }
+  .ask > span:first-child { flex-basis: 100%; } .amount { display: flex; gap: 4px; } .amount input { width: 68px; border-radius: 12px 4px 4px 12px; } .amount select { border-radius: 4px 12px 12px 4px; padding: 0 4px 0 8px; }
+  .edit { margin-left: 8px; min-height: 24px; color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; border-radius: 6px; white-space: nowrap; } @media (hover: hover) { .edit:hover { color: var(--blue-on); } }
 
   .more { grid-column: 1 / -1; position: relative; padding: 4px 20px 18px; }
   .more .steps { font-size: 13.5px; color: var(--soft); margin-bottom: 10px; } .steps b { color: var(--ink); font-weight: 700; }

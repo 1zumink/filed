@@ -97,6 +97,12 @@ test('подсказанный лимит запоминается для пол
   await s.call('POST', `/sets/${set.id}/limit`, { key: 'letter', maxBytes: 300_000 });
   const again = (await s.call('POST', '/sets', form)).data;
   assert.deepEqual([again.fields[2].maxBytes, again.fields[2].source], [300_000, 'user']);
+  // Запомненное можно поправить, в том числе на гигабайты и на «лимита нет».
+  for (const maxBytes of [2_000_000_000, null]) {
+    await s.call('POST', `/sets/${again.id}/limit`, { key: 'letter', maxBytes });
+    const next = (await s.call('POST', '/sets', form)).data;
+    assert.deepEqual([next.fields[2].maxBytes, next.fields[2].source], [maxBytes, 'user']);
+  }
   await s.close();
 });
 

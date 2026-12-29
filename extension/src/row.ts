@@ -2,7 +2,7 @@ import type { DocumentView, FieldView } from './client';
 import { CropEditor, croppable } from './crop';
 import { h, Part } from './dom';
 import { BIG, DOCUMENT, draggable, dropTarget } from './drag';
-import { plural, rule, size } from './format';
+import { amount, plural, rule, size, UNITS } from './format';
 import { PageOrder, type PartView } from './pages';
 import type { InsertMark, Session } from './session';
 import { Thumb } from './thumbs';
@@ -31,6 +31,10 @@ export class Row {
   private readonly more = new Part(h('div', { className: 'more', hidden: true }));
   private doc: { id: string; thumb: Thumb; phase: 'above' | 'falling' | 'in' | 'stuck' } | null = null;
   private expanded = false;
+  /** Человек меняет лимит, который уже запомнили. */
+  private editing = false;
+  /** Недописанный лимит: строку могут перерисовать, пока его набирают. */
+  private draft: { value: string; unit: number } | null = null;
   private field!: FieldView;
   private readonly session: Session;
   private readonly rest = new Part(h('div', { className: 'more rest', hidden: true }));
@@ -65,7 +69,7 @@ export class Row {
     const framed = field.ask ? undefined : docs.find((d) => d.id === this.cropping && croppable(field, d));
     if (!framed && !docs.some((d) => d.id === this.cropping && d.job?.status !== 'failed')) this.cropping = null;
     this.crop.update(framed ?? null, field);
-    this.text.update([field, doc, field.ask ? docs : docs.length, broken, mark, started, this.expanded, this.cropping], () => this.lines(field, doc, docs, broken, mark, started));
+    this.text.update([field, doc, field.ask ? docs : docs.length, broken, mark, started, this.expanded, this.cropping, this.editing], () => this.lines(field, doc, docs, broken, mark, started));
 
     const parts: PartView[] = docs.length > 1 ? docs : doc?.parts ?? [];
     this.order.sync(parts, docs.length > 1 ? null : doc?.layout ?? null);
@@ -206,8 +210,9 @@ export class Row {
     const job = doc?.job;
     const failed = job?.status === 'failed' ? job.problem : null;
     const act = (text: string, onclick: () => void, focus: string) => h('button', { className: 'link', textContent: text, onclick, data: { focus: `${focus}-${f.key}` } });
-    const head = [h('h3', {}, f.label), h('p', { className: 'rule' }, rule(f.formats, f.maxBytes, f.frame?.text, f.label))];
-    const ask = f.maxBytes === null && f.source === 'unknown' && this.askLimit(f);
+    const head = [h('h3', {}, f.label), h('p', { className: 'rule' }, rule(f.formats, f.maxBytes, f.frame?.text, f.label, f.source === 'user'),
+      f.source === 'user' && !this.editing && h('button', { className: 'edit', textContent: 'Изменить', ariaLabel: `Изменить лимит поля ${f.label}`, data: { act: 'limit', focus: `edit-${f.key}` }, onclick: () => this.edit(true) }))];
+    const ask = (this.editing || (f.maxBytes === null && f.source === 'unknown')) && this.askLimit(f);
 
     const lost = broken.length > 0 && h('p', { className: 'why', data: { broken: '' } }, `${broken.map((d) => `«${d.name}»`).join(', ')} не читается, остальные в порядке`);
     if (f.ask) {
@@ -244,11 +249,37 @@ export class Row {
     ];
   }
 
+  private edit(on: boolean) {
+    this.editing = on;
+    this.draft = on && this.field.maxBytes !== null ? amount(this.field.maxBytes) : null;
+    this.repaint();
+    const next = this.text.el.querySelector<HTMLElement>(on ? '.ask input' : '[data-act=limit]');
+    next?.focus();
+    if (next instanceof HTMLInputElement) next.select();
+  }
+
   private askLimit(f: FieldView) {
-    const input = h('input', { type: 'number', min: '0.01', step: '0.01', placeholder: 'МБ', ariaLabel: `Лимит в мегабайтах для поля ${f.label}`, data: { focus: `limit-${f.key}` } });
-    return h('form', { className: 'ask', onsubmit: (e: Event) => { e.preventDefault(); const mb = Number(input.value); if (mb >= 0.01 && mb <= 1000) void this.session.limit(f.key, Math.round(mb * 1e6)); else input.focus(); } },
-      'Сайт не написал лимит. Знаешь его?', input, h('button', { className: 'small', textContent: 'Запомнить' }),
-      h('button', { type: 'button', className: 'link', textContent: 'Лимита нет', onclick: () => void this.session.limit(f.key, null) }));
+    const { editing } = this;
+    const save = (bytes: number | null) => { this.edit(false); if (!editing || bytes !== f.maxBytes) void this.session.limit(f.key, bytes); };
+    const input = h('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', maxLength: 12, placeholder: '10', value: this.draft?.value ?? '', ariaLabel: `Лимит поля ${f.label}`, data: { focus: `limit-${f.key}` } });
+    const unit = h('select', { ariaLabel: 'Единицы лимита', data: { focus: `unit-${f.key}` } }, ...UNITS.map(([name, n]) => h('option', { value: String(n), textContent: name })));
+    unit.value = String(this.draft?.unit ?? 1e6);
+    input.oninput = unit.onchange = () => { input.setCustomValidity(''); this.draft = { value: input.value, unit: Number(unit.value) }; };
+    return h('form', { className: 'ask',
+      onsubmit: (e: Event) => {
+        e.preventDefault();
+        const text = input.value.replace(/\s/g, '').replace(',', '.');
+        const bytes = /^\d+(\.\d+)?$/.test(text) ? Math.round(Number(text) * Number(unit.value)) : 0;
+        if (bytes >= 1e3 && bytes <= 1e11) return save(bytes);
+        input.setCustomValidity('Напиши число: от 1 КБ до 100 ГБ');
+        input.reportValidity();
+      },
+      // Escape закрывает только эту строку, а не всю панель.
+      onkeydown: (e: KeyboardEvent) => { if (e.key === 'Escape' && editing) { e.stopPropagation(); this.edit(false); } } },
+    h('span', {}, editing ? 'Новый лимит' : 'Сайт не написал лимит. Знаешь его?'), h('span', { className: 'amount' }, input, unit),
+    h('button', { className: 'small', textContent: editing ? 'Сохранить' : 'Запомнить', data: { act: 'keep-limit' } }),
+    h('button', { type: 'button', className: 'link', textContent: 'Лимита нет', data: { act: 'no-limit' }, onclick: () => save(null) }),
+    editing && h('button', { type: 'button', className: 'link', textContent: 'Отмена', onclick: () => this.edit(false) }));
   }
 
   private details(field: FieldView, doc: DocumentView, docs: DocumentView[], parts: PartView[], fields: FieldView[], again: () => void) {
