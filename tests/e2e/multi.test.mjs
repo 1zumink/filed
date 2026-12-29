@@ -47,7 +47,7 @@ test('паспорт из двух картинок: вопрос, порядо�
   assert.deepEqual(await order(page, 'passport'), ['паспорт_2.jpg', 'паспорт_1.jpg']);
   await page.click(row('passport', ' [data-act=join]'));
   await reach(page, 'passport', 'done');
-  await until(page, /^2 из 5 пролезли/);
+  await until(page, /^2 из 5 готовы/);
   await wait(900);
   assert.match(await text(page, 'passport'), /2 файла, 2,1 МБ → \d+ КБ, PDF/);
 
@@ -71,7 +71,7 @@ test('паспорт из двух картинок: вопрос, порядо�
   await shot(page, 'multi-reorder');
   await page.click(row('passport', ' [data-act=join]'));
   await wait(200);
-  await until(page, /^2 из 5 пролезли/);
+  await until(page, /^2 из 5 готовы/);
   await page.waitForFunction(() => { const r = document.querySelector('prolezet-panel').shadowRoot.querySelector('[data-field^="passport|"]'); return r.dataset.status === 'done' && r.querySelector('.tile')?.dataset.page === 'паспорт_1.jpg'; }, { timeout: 8000 });
 
   await page.click($('[data-act=insert]'));

@@ -481,7 +481,7 @@ export class Sets {
     await this.unlink(docs.map((d) => d.path));
   }
 
-  /** Всё, что «Пролезет» знает: комплекты, история, лимиты и подсказки. */
+  /** Всё, что Filed знает: комплекты, история, лимиты и подсказки. */
   async removeEverything() {
     for (const { id } of this.db.prepare('SELECT id FROM sets').all() as { id: string }[]) await this.remove(id);
     this.db.exec('DELETE FROM site_fields; DELETE FROM corrections;');

@@ -39,7 +39,7 @@ const mine = async (page, act) => {
 async function save() {
   const page = await open('/');
   await drop(page, PASSPORT, LETTER);
-  await until(page, /^2 из 5 пролезли/);
+  await until(page, /^2 из 5 готовы/);
   await page.click($('[data-act=name]'));
   await page.$eval($('[data-focus=name][type=text]'), (el, name) => { el.value = name; }, NAME);
   await page.click($('[data-act=save]'));
@@ -52,7 +52,7 @@ test('«Мои комплекты» открываются в панели, но
   const page = await open('/');
   await until(page, /^Кидай/);
   await drop(page, MEDICAL);
-  await until(page, /^1 из 5 пролез\./);
+  await until(page, /^1 из 5 готов\./);
   const tabs = await count();
   await page.click($('[data-act=sets]'));
   assert.ok(await mine(page, 'take'));
@@ -63,10 +63,10 @@ test('«Мои комплекты» открываются в панели, но
   await shot(page, 'sets-panel');
 
   await page.keyboard.press('Escape');
-  await until(page, /^1 из 5 пролез\./);
+  await until(page, /^1 из 5 готов\./);
   await page.click($('[data-act=sets]'));
   await (await mine(page, 'take')).click();
-  await until(page, /^2 из 5 пролезли/);
+  await until(page, /^2 из 5 готовы/);
   assert.equal((await fields(page)).length, 2);
   assert.equal(await page.$($('[data-loose]')), null, 'прежний файл не примешался');
   await page.close();
@@ -78,7 +78,7 @@ test('на другой форме: «Открыть его форму» при�
   await page.click($('[data-act=sets]'));
   const form = await mine(page, 'form');
   const next = await opened(() => form.click());
-  await until(next, /^2 из 5 пролезли/);
+  await until(next, /^2 из 5 готовы/);
   assert.equal(new URL(next.url()).pathname, '/');
   assert.equal(await taken(next), 2);
   // Второй раз сам не лезет: перезагрузка страницы это обычная страница.
@@ -103,7 +103,7 @@ test('страница без формы: значок показывает ко
   assert.equal(await page.$eval($('[data-act=back]'), (el) => el.checkVisibility()), false);
   await shot(page, 'sets-no-form');
   const next = await opened(() => form.click());
-  await until(next, /^2 из 5 пролезли/);
+  await until(next, /^2 из 5 готовы/);
   await next.close();
   await page.bringToFront();
   await page.keyboard.press('Escape');
@@ -116,7 +116,7 @@ test('панель тянется мышкой и с клавиатуры, ра�
   let page = await open('/');
   await until(page, /^Кидай/);
   await drop(page, PASSPORT, LETTER, MEDICAL);
-  await until(page, /^3 из 5 пролезли/);
+  await until(page, /^3 из 5 готовы/);
   await wait(900);
   const was = await box(page);
   assert.equal(was.width, 400);
@@ -173,7 +173,7 @@ test('файл с непонятным именем, положенный рук
   await drop(page, 'IMG_0042.png');
   const select = await page.waitForSelector($('[data-loose="IMG_0042.png"] select'));
   await select.select(await select.$$eval('option', (all) => all.find((o) => o.textContent.startsWith('Фото')).value));
-  await until(page, /^1 из 5 пролез\./);
+  await until(page, /^1 из 5 готов\./);
   await page.click($('[data-act=name]'));
   await page.$eval($('[data-focus=name][type=text]'), (el) => { el.value = 'С фоткой'; });
   await page.click($('[data-act=save]'));
@@ -182,7 +182,7 @@ test('файл с непонятным именем, положенный рук
   page = await open('/');
   await until(page, /^Кидай/);
   await page.evaluate(() => [...document.querySelector('prolezet-panel').shadowRoot.querySelectorAll('[data-act=reuse]')].find((b) => b.textContent.includes('С фоткой')).click());
-  await until(page, /^1 из 5 пролез\./);
+  await until(page, /^1 из 5 готов\./);
   assert.deepEqual(await fields(page), ['photo']);
   assert.equal(await page.$($('[data-loose]')), null);
   await page.close();

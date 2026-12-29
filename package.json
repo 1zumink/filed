@@ -10,7 +10,7 @@
     "check": "tsc --noEmit",
     "test": "node --test --test-timeout=120000 \"tests/unit/*.test.ts\"",
     "test:e2e": "node --test --test-timeout=60000 \"tests/e2e/*.test.mjs\"",
-    "pack": "npm run build && mkdir -p release && rm -f release/prolezet-extension.zip && cd extension/dist && zip -qr ../../release/prolezet-extension.zip ."
+    "pack": "npm run build && mkdir -p release && rm -f release/filed-extension.zip && cd extension/dist && zip -qr ../../release/filed-extension.zip ."
   },
   "dependencies": {
     "@fastify/static": "^11.0.0",

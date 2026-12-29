@@ -10,7 +10,7 @@ css.replaceSync(`
   :root { ${TOKENS} color-scheme: light; font: 500 16px/1.45 "${FONT}", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--bg); }
   ${BASE} ${LIBRARY_CSS}
   /* Chrome даёт страницам расширений свой мелкий шрифт на body. */
-  body { margin: 0; font: inherit; color: inherit; } main { max-width: 860px; margin: 0 auto; padding: 48px 24px 80px; }
+  body { margin: 0; font: inherit; color: inherit; } header { max-width: 860px; margin: 0 auto; padding: 36px 24px 0; } header img { display: block; } main { max-width: 860px; margin: 0 auto; padding: 32px 24px 80px; }
   h1 { font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; margin: 0 0 10px; }
   code { font: 15px ui-monospace, monospace; user-select: all; }
 `);

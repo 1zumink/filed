@@ -1,3 +1,4 @@
+import markPng from '../../design/icon.svg';
 import type { DocumentView, FieldView, SetView } from './client';
 import { h, Part } from './dom';
 import { loadFont } from './fonts';
@@ -11,6 +12,13 @@ import { Thumb } from './thumbs';
 import { VIEWER_CSS, ViewerWindow, type Viewed } from './viewer';
 
 const files = (n: number) => plural(n, 'файл', 'файла', 'файлов');
+
+/** Знак рисуем на canvas: картинку по ссылке мог бы запретить CSP сайта. */
+function markIcon() {
+  const canvas = h('canvas', { className: 'mark', width: 72, height: 72, ariaHidden: 'true' });
+  void createImageBitmap(new Blob([markPng], { type: 'image/png' })).then((image) => canvas.getContext('2d')!.drawImage(image, 0, 0));
+  return canvas;
+}
 
 export class Panel {
   readonly host = document.createElement('prolezet-panel');
@@ -33,7 +41,7 @@ export class Panel {
   private readonly view = (documentId: string) => this.viewer.open(documentId, ordered(this.session.state.set));
 
   private readonly launcher = h('button', { className: 'launcher', data: { act: 'open' }, onclick: () => this.toggle(true) },
-    h('span', { className: 'cut' }, h('i')), h('span', { className: 'word' }, 'Собрать комплект'));
+    markIcon(), h('span', { className: 'word' }, 'Собрать комплект'));
   private readonly input = h('input', { type: 'file', multiple: true, hidden: true, data: { role: 'files' } });
   private readonly head = new Part(h('div', { role: 'status' }));
   private readonly notice = new Part(h('div', { className: 'notice', role: 'alert' }));
@@ -52,7 +60,7 @@ export class Panel {
   private readonly back = h('div', { className: 'foot' }, h('button', { className: 'main', textContent: 'Назад к форме', data: { act: 'back' }, onclick: () => this.browse(false) }));
   private readonly shelf = h('div', { className: 'scroll shelf' }, this.library.el);
   private readonly work = h('div', { className: 'scroll' }, this.loose.el, this.saved.el, this.list, this.surplus.el);
-  private readonly panel = h('section', { className: 'panel', ariaLabel: 'Пролезет', hidden: true },
+  private readonly panel = h('section', { className: 'panel', ariaLabel: 'Filed', hidden: true },
     h('div', { className: 'head' }, this.head.el, h('button', { className: 'close', ariaLabel: 'Свернуть', data: { act: 'close' }, onclick: () => this.toggle(false) })),
     this.notice.el, this.work, this.shelf, this.foot.el, this.back, this.input);
 
@@ -134,7 +142,7 @@ export class Panel {
     this.work.hidden = this.browsing;
     this.shelf.hidden = !this.browsing;
     this.back.hidden = !this.browsing || !state.fields.length;
-    this.head.update(this.title(state), () => { const [title, sub] = this.title(state); return [h('h2', {}, title), sub && h('p', { className: /^Все (пролезли|в форме)$/.test(title) ? 'glow' : '' }, sub)]; });
+    this.head.update(this.title(state), () => { const [title, sub] = this.title(state); return [h('h2', {}, title), sub && h('p', { className: /^Все (готовы|в форме)$/.test(title) ? 'glow' : '' }, sub)]; });
     this.renderNotice(state);
     this.renderRows(state);
 
@@ -189,8 +197,8 @@ export class Panel {
       const missing = this.lacking(set);
       return [placed === total ? 'Все в форме' : `${placed} из ${total} в форме`, missing ?? 'Проверь форму и отправь её сам'];
     }
-    if (set.ready === total) return ['Все пролезли', 'Можно вставлять'];
-    return [`${set.ready} из ${total} ${plural(set.ready, 'пролез', 'пролезли', 'пролезли')}`, this.lacking(set)];
+    if (set.ready === total) return ['Все готовы', 'Можно вставлять'];
+    return [`${set.ready} из ${total} ${plural(set.ready, 'готов', 'готовы', 'готовы')}`, this.lacking(set)];
   }
 
   private lacking(set: SetView): string | undefined {

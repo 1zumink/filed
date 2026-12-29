@@ -13,7 +13,7 @@ const { app } = await buildApp(config, db);
 
 try {
   await app.listen({ port: config.port, host: config.host });
-  console.log(`«Пролезет» работает. Демо-форма: http://localhost:${config.port}`);
+  console.log(`Filed работает. Демо-форма: http://localhost:${config.port}`);
 } catch (error) {
   console.error((error as NodeJS.ErrnoException).code === 'EADDRINUSE' ? `Порт ${config.port} занят. Поменяй PORT в .env` : error);
   process.exit(1);

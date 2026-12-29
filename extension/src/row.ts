@@ -138,7 +138,7 @@ export class Row {
     const failed = doc.job?.status === 'failed' ? doc.job.problem : null;
     return h('div', { className: 'other', data: { other: doc.name } }, new Thumb(doc, this.view).el, h('div', {},
       h('b', {}, doc.name),
-      h('p', { className: `state ${tone(doc)}` }, failed ? h('span', { className: 'tag' }, 'Не вышло') : stateOf(doc)),
+      h('p', { className: `state ${tone(doc)}` }, failed ? h('span', { className: 'tag bad' }, 'Не вышло') : stateOf(doc)),
       failed && h('p', { className: 'why' }, `${failed.text}.`),
       h('div', { className: 'acts' },
         failed?.code === 'signed' && h('button', { className: 'link', textContent: 'Ужать без подписи', onclick: () => void this.session.retry(doc.id, true) }),
@@ -225,7 +225,7 @@ export class Row {
       return [...head, ask, lost, h('p', { className: 'state none' }, started && 'Не хватает'),
         h('div', { className: 'acts' }, act('Добавить файл', () => this.pick(f.key, false), 'pick'))];
     }
-    const state = failed ? h('span', { className: 'tag' }, failed.code === 'unreadable' ? 'Не влезает' : failed.code === 'signed' ? 'Нужно решить' : 'Не вышло')
+    const state = failed ? h('span', { className: failed.code === 'signed' ? 'tag' : 'tag bad' }, failed.code === 'unreadable' ? 'Не влезает' : failed.code === 'signed' ? 'Нужно решить' : 'Не вышло')
       : stateOf(doc);
     return [
       ...head, ask,

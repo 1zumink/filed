@@ -17,6 +17,12 @@ export function croppable(field: FieldView, doc: DocumentView): boolean {
   return field.frame.ratio[1] - field.frame.ratio[0] > 0.005 || p.maxZoom > 1.05 || p.width * p.height < doc.width * doc.height * 0.99;
 }
 
+/** Пройденная часть дорожки синяя, как у обычных бегунков. */
+function slide(input: HTMLInputElement, percent: number) {
+  input.value = String(percent);
+  input.style.setProperty('--at', `${percent}%`);
+}
+
 export class CropEditor {
   readonly el = h('div', { className: 'crop', hidden: true });
   private readonly canvas = h('canvas');
@@ -92,10 +98,10 @@ export class CropEditor {
     this.says.textContent = `Поле просит ${this.rule.text}. Выйдет ${p.out.width}×${p.out.height}, ${lost ? `срежется ${lost}%` : 'снимок целиком'}`;
     const [low, high] = this.rule.ratio!;
     this.shape.el.hidden = high - low < 0.005;
-    this.shape.input.value = String(high > low ? ((p.ratio - low) / (high - low)) * 100 : 0);
+    slide(this.shape.input, high > low ? ((p.ratio - low) / (high - low)) * 100 : 0);
     this.shape.input.ariaValueText = `${p.out.width} на ${p.out.height}`;
     this.zoom.el.hidden = p.maxZoom < 1.05;
-    this.zoom.input.value = String(p.maxZoom > 1 ? ((p.zoom - 1) / (p.maxZoom - 1)) * 100 : 0);
+    slide(this.zoom.input, p.maxZoom > 1 ? ((p.zoom - 1) / (p.maxZoom - 1)) * 100 : 0);
     this.zoom.input.ariaValueText = `в ${p.zoom.toFixed(1).replace('.', ',')} раза`;
     this.reset.hidden = !this.doc.crop;
   }

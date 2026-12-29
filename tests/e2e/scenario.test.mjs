@@ -10,10 +10,10 @@ test('пачка → раскладка → обработка → вставк�
   const page = await open('/');
   await drop(page, PHOTO, PASSPORT, DIPLOMA, LETTER);
   const ready = hasGs ? 4 : 3;
-  assert.match(await until(page, hasGs ? /^4 из 5 пролезли/ : /^3 из 5 пролезли/), /Не хватает: Медицинская справка$/);
+  assert.match(await until(page, hasGs ? /^4 из 5 готовы/ : /^3 из 5 готовы/), /Не хватает: Медицинская справка$/);
   await shot(page, 'four');
   await drop(page, MEDICAL);
-  await until(page, hasGs ? /^Все пролезли/ : /^4 из 5 пролезли/);
+  await until(page, hasGs ? /^Все готовы/ : /^4 из 5 готовы/);
   await new Promise((r) => setTimeout(r, 900));
   await shot(page, 'panel');
   await page.click($('[data-act=insert]'));
@@ -32,7 +32,7 @@ test('вторая форма берёт сохранённый комплект
   const page = await open('/react.html');
   await page.waitForSelector($('[data-act=reuse]'));
   await page.click($('[data-act=reuse]'));
-  await until(page, /^2 из 4 пролезли\. Не хватает: Резюме, Справка об отсутствии судимости$/);
+  await until(page, /^2 из 4 готовы\. Не хватает: Резюме, Справка об отсутствии судимости$/);
   await page.click($('[data-act=insert]'));
   await page.waitForSelector('.total[data-accepted="2"]');
   await shot(page, 'react-panel');
@@ -46,12 +46,12 @@ test('битый файл не мешает остальным, непонятн
   await until(page, /^Кидай/);
   await shot(page, 'empty');
   await drop(page, PASSPORT, 'битый.jpg', 'scan001.pdf');
-  await until(page, /^1 из 5 пролез\./);
+  await until(page, /^1 из 5 готов\./);
   assert.match(await page.$eval($('[data-loose="битый.jpg"]'), (el) => el.textContent), /повреждён/);
   await shot(page, 'loose');
   const select = await page.$($('[data-loose="scan001.pdf"] select'));
   await select.select(await select.$$eval('option', (all) => all.find((o) => o.textContent.startsWith('Мотив')).value));
-  await until(page, /^2 из 5 пролезли/);
+  await until(page, /^2 из 5 готовы/);
   assert.equal(await page.$eval($('[data-field^="letter"]'), (el) => el.dataset.status), 'done');
   await page.click($('[data-field^="passport"] [data-act=more]'));
   await new Promise((r) => setTimeout(r, 900));
@@ -78,7 +78,7 @@ test('файл, который человек приложил сам, не пе
   const page = await open('/');
   await (await page.$('#passport')).uploadFile(join(samples, LETTER));
   await drop(page, PASSPORT);
-  await until(page, /^1 из 5 пролез\./);
+  await until(page, /^1 из 5 готов\./);
   await page.click($('[data-act=insert]'));
   await page.waitForSelector($('[data-insert=failed]'));
   assert.equal(await page.$eval('#passport', (el) => el.files[0].name), LETTER);
@@ -91,7 +91,7 @@ test('комплект пропал с сервера при открытой в
   const page = await open('/');
   await until(page, /^Кидай/);
   await drop(page, LETTER);
-  await until(page, /^1 из 5 пролез\./);
+  await until(page, /^1 из 5 готов\./);
   await page.click($('[data-act=insert]'));
   await until(page, /^1 из 5 в форме/);
   const wipe = async () => { for (const { id } of await (await api('/sets')).json()) await api(`/sets/${id}`, 'DELETE'); };
@@ -99,7 +99,7 @@ test('комплект пропал с сервера при открытой в
   // Докидываем файл в удалённый комплект.
   await wipe();
   await drop(page, PASSPORT);
-  await until(page, /^1 из 5 пролез\./);
+  await until(page, /^1 из 5 готов\./);
   assert.equal(await page.$eval($('[data-field^="passport"]'), (el) => el.dataset.status), 'done');
 
   // Нажимаем кнопку у документа, которого на сервере уже нет.

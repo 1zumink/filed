@@ -83,7 +83,7 @@ chrome.runtime.onMessage.addListener((request: Request, sender, respond: (reply:
       ok: false,
       offline: error instanceof TypeError,
       status: error.status,
-      error: error instanceof TypeError ? 'Сервер «Пролезет» не запущен' : error.name === 'TimeoutError' ? 'Сервер не отвечает' : error.message,
+      error: error instanceof TypeError ? 'Сервер Filed не запущен' : error.name === 'TimeoutError' ? 'Сервер не отвечает' : error.message,
     }),
   );
   return true;

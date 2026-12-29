@@ -51,7 +51,7 @@ export class Library {
       ...saved.map((s) => this.card(s)),
       history.length > 0 && h('h2', {}, 'История'),
       history.length > 0 && h('p', { className: 'lead' }, 'Файлы отсюда удаляются через сутки, остаются только имена и размеры.'), ...history.map((s) => this.card(s)),
-      all.length > 0 && h('div', { className: 'wipe' }, this.remover('Стереть всё, что знает «Пролезет»', 'Комплекты, история и запомненные лимиты пропадут навсегда.', () => api.removeEverything())),
+      all.length > 0 && h('div', { className: 'wipe' }, this.remover('Стереть всё, что знает Filed', 'Комплекты, история и запомненные лимиты пропадут навсегда.', () => api.removeEverything())),
     ].filter((n): n is HTMLElement => !!n));
   }
 

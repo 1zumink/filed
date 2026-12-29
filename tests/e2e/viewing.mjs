@@ -20,7 +20,7 @@ export async function pack(...names) {
   const page = await open('/', (p) => p.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]));
   await until(page, /^Кидай/);
   await drop(page, ...names);
-  await until(page, /пролез/);
+  await until(page, /^(Все готовы|\d+ из \d+ готовы?)/);
   await wait(1000);
   return page;
 }

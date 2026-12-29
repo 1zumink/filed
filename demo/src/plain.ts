@@ -57,3 +57,11 @@ form.addEventListener('submit', async (event) => {
     ...lines.map((line) => Object.assign(document.createElement('li'), { textContent: line })),
   );
 });
+
+// Клик по слову повторяет заставку. Она сделана в CSS, поэтому при «меньше движения» повторять нечего.
+const intro = document.querySelector<HTMLElement>('.intro');
+intro?.addEventListener('click', () => {
+  intro.classList.add('reset');
+  intro.getBoundingClientRect(); // стиль должен примениться, иначе анимация не начнётся заново
+  intro.classList.remove('reset');
+});

@@ -13,7 +13,7 @@ test('презентация и доклад меняются форматами
   const rules = await page.$$eval($('.row .rule'), (all) => all.map((el) => el.textContent));
   assert.deepEqual(rules, ['PDF, до 5 МБ', 'PPTX, до 10 МБ']);
   await drop(page, 'презентация проекта.pptx', 'доклад.pdf');
-  await until(page, /Все пролезли/);
+  await until(page, /Все готовы/);
   await wait(900);
   const states = await page.$$eval($('.row .state'), (all) => all.map((el) => el.textContent));
   assert.match(states[0], /→ .*, PDF, 3 стр\./);
