@@ -29,8 +29,9 @@ export const BASE = `
 `;
 
 export const PANEL_CSS = `
-  :host { all: initial; ${TOKENS} position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; color-scheme: light;
-    font: 500 15px/1.35 "${FONT}", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--ink); }
+  /* !important: иначе правило сайта вида «* { font-family: … }» сильнее нашего и протекает внутрь. */
+  :host { all: initial !important; ${TOKENS.replaceAll(';', ' !important;')} position: fixed !important; right: 16px !important; bottom: 16px !important; z-index: 2147483647 !important; color-scheme: light !important;
+    font: 500 15px/1.35 "${FONT}", system-ui, sans-serif !important; font-variant-numeric: tabular-nums !important; color: var(--ink) !important; }
   ${BASE}
   [hidden] { display: none !important; }
 
@@ -127,7 +128,6 @@ export const PANEL_CSS = `
   .tile.over { outline: 3px solid var(--blue); } .tile .name { font-size: 12.5px; color: var(--soft); width: 100%; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; margin-top: 7px; }
   .shifts { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 0 2px; font-size: 14px; } .shifts b { font-weight: 700; } .shift { min-width: 34px; min-height: 32px; font-size: 16px; border-radius: 99px; } .shift:disabled { opacity: .3; }
   @media (hover: hover) { .shift:hover:not(:disabled) { background: var(--pill); } }
-  .ways { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; } .ways .small, .ways .link { min-height: 40px; } .ways .link { padding: 0 16px; font-size: 14px; }
   .choice { list-style: none; } .choice li { display: flex; align-items: center; gap: 0 8px; padding: 5px 0; font-size: 14px; } .choice li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--soft); } .choice .link { flex: none; } .choice b { font-weight: 700; color: var(--ink); }
   .row .choice .thumb, .row .tile .thumb, .row .other .thumb { position: relative; left: auto; top: auto; }
   .other, .card { display: grid; grid-template-columns: 92px 1fr; gap: 16px; align-items: center; background: var(--tile); padding: 14px 16px; margin-bottom: 8px; border-radius: 26px; font-size: 14px; overflow-wrap: anywhere; } .other > div, .card > div { min-width: 0; } .other b, .card b { font-weight: 700; }

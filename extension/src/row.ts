@@ -42,6 +42,9 @@ export function dropTarget(el: HTMLElement, onDocument: (id: string) => void, on
   });
 }
 
+/** Поле берёт PDF, значит несколько файлов можно собрать в один. */
+const intoPdf = (f: FieldView) => !f.formats || f.formats.includes('pdf');
+
 const at = (scale: number, turn = 0) => `translate(-50%, -50%) scale(${scale}) rotate(${turn}deg)`;
 
 export class Row {
@@ -85,7 +88,7 @@ export class Row {
     const framed = field.ask ? undefined : docs.find((d) => d.id === this.cropping && croppable(field, d));
     if (!framed && !docs.some((d) => d.id === this.cropping && d.job?.status !== 'failed')) this.cropping = null;
     this.crop.update(framed ?? null, field);
-    this.text.update([field, doc, docs.length, broken, mark, started, this.expanded, this.cropping], () => this.lines(field, doc, docs, broken, mark, started));
+    this.text.update([field, doc, field.ask ? docs : docs.length, broken, mark, started, this.expanded, this.cropping], () => this.lines(field, doc, docs, broken, mark, started));
 
     const parts: PartView[] = docs.length > 1 ? docs : doc?.parts ?? [];
     this.order.sync(parts, docs.length > 1 ? null : doc?.layout ?? null);
@@ -101,24 +104,37 @@ export class Row {
 
   // ---------- несколько файлов ----------
 
-  /** Файлов несколько, и решает человек. */
+  /** Главный ответ на «как быть». null: склеить нельзя, надо выбрать файл. Тот же ответ предлагает нижняя кнопка панели. */
+  answer(docs: DocumentView[]): { text: string; run: () => void } | null {
+    if (!intoPdf(this.field)) return null;
+    const signed = docs.some((d) => d.signed);
+    const photos = docs.filter((d) => d.kind !== 'pdf' && d.kind !== 'pptx').length;
+    const mixed = photos > 0 && docs.some((d) => d.kind === 'pdf') && !docs.some((d) => d.kind === 'pptx');
+    return { text: `${mixed ? 'Добавить фото в PDF' : 'Собрать в один PDF'}${signed ? ' без подписи' : ''}`, run: () => void this.session.join(this.field.key, this.order.order, signed) };
+  }
+
+  /** Показать, где выбирать. */
+  reveal() {
+    this.el.scrollIntoView({ block: 'nearest' });
+    this.rest.el.querySelector<HTMLElement>('[data-act=only]')?.focus();
+  }
+
+  /** Файлов несколько, и решает человек. Кнопки ответа стоят выше, у названия поля. */
   private question(field: FieldView, docs: DocumentView[], again: () => void) {
     const { session } = this;
-    const pdf = !field.formats || field.formats.includes('pdf');
+    const pdf = intoPdf(field);
     const only = h('ul', { className: 'choice' }, ...docs.map((d) => h('li', {},
       !pdf && new Thumb(d, this.view).el,
       h('span', {}, h('b', {}, d.name), `, ${size(d.size)}`),
       h('button', { className: 'link', textContent: pdf ? 'Только этот' : 'Взять эту', ariaLabel: `${pdf ? 'Оставить только' : 'Взять'} ${d.name}`, data: { act: 'only', focus: `only-${d.id}` }, onclick: () => void session.move(d.id, field.key) }),
-      h('button', { className: 'link', textContent: 'Убрать', ariaLabel: `Убрать ${d.name} из поля`, data: { focus: `out-${d.id}` }, onclick: () => void session.move(d.id, null) }))));
+      h('button', { className: 'link', textContent: 'Удалить', ariaLabel: `Удалить ${d.name}`, data: { act: 'delete', focus: `delete-${d.id}` }, onclick: () => void session.remove(d.id) }))));
     return [
-      pdf ? this.order.view(docs, this.view, again) : h('p', { className: 'say' }, field.multiple
+      !pdf && h('p', { className: 'say' }, field.multiple
         ? 'PDF сюда нельзя, а несколько снимков в одну картинку не склеить. Можно вставить их отдельно.'
         : 'Поле берёт только одну картинку, склеить в неё несколько нельзя. Выбери одну.'),
       pdf && this.unsign(docs),
-      h('div', { className: 'ways' },
-        pdf && this.joinButton(field, docs, 'Собрать в один PDF'),
-        field.multiple && h('button', { className: pdf ? 'link' : 'small', textContent: 'Вставить отдельно', data: { act: 'separate', focus: `separate-${field.key}` }, onclick: () => void session.separate(field.key) })),
       only,
+      pdf && this.order.view(docs, this.view, again),
     ];
   }
 
@@ -218,8 +234,13 @@ export class Row {
 
     const lost = broken.length > 0 && h('p', { className: 'why', data: { broken: '' } }, `${broken.map((d) => `«${d.name}»`).join(', ')} не читается, остальные в порядке`);
     if (f.ask) {
-      return [...head, ask, h('p', { className: 'state' }, h('span', { className: 'tag' }, `${docs.length} ${plural(docs.length, 'файл', 'файла', 'файлов')}, реши, как быть`)), lost,
-        h('div', { className: 'acts' }, act('Ещё файл', () => this.pick(f.key, false), 'pick'))];
+      const answer = this.answer(docs);
+      return [...head, ask, h('p', { className: 'state' }, h('span', { className: 'tag' }, `${docs.length} ${plural(docs.length, 'файл', 'файла', 'файлов')}, реши, как быть`)),
+        !f.multiple && h('p', { className: 'why' }, 'Сюда встанет только один файл'), lost,
+        h('div', { className: 'acts' },
+          answer && h('button', { className: 'small', textContent: answer.text, data: { act: 'join', focus: `join-${f.key}` }, onclick: answer.run }),
+          f.multiple && h('button', { className: answer ? 'link' : 'small', textContent: 'Вставить отдельно', data: { act: 'separate', focus: `separate-${f.key}` }, onclick: () => void session.separate(f.key) }),
+          act('Ещё файл', () => this.pick(f.key, false), 'pick'))];
     }
     if (!doc) {
       return [...head, ask, lost, h('p', { className: 'state none' }, started && 'Не хватает'),

@@ -247,12 +247,18 @@ export class Panel {
     const repaint = () => this.render(this.session.state);
     const placed = this.placed(state);
     const again = placed > 0 && placed === set.ready;
-    this.foot.update([again, set.id, set.ready, set.readyFiles, set.working, set.name, has, blocked, this.naming], () => {
+    // Вставлять ещё нечего, но выбор за человеком: большая кнопка предлагает решение, а не молчит.
+    const asks = set.fields.filter((f) => f.ask);
+    const stuck = !set.readyFiles && !set.working && asks.length > 0;
+    const row = stuck ? this.rows.get(asks[0]!.key) : undefined;
+    const answer = row && asks.length === 1 ? row.answer(docsOf(set, asks[0]!)) : null;
+    this.foot.update([again, asks.map((f) => f.key), answer?.text, stuck, set.id, set.ready, set.readyFiles, set.working, set.name, has, blocked, this.naming], () => {
       if (!has) return [h('button', { className: 'main', textContent: 'Выбрать файлы', disabled: blocked, onclick: () => this.pick(null), data: { focus: 'pick' } }),
         h('div', { className: 'side' }, h('button', { className: 'link', textContent: 'Мои комплекты', data: { act: 'sets', focus: 'sets' }, onclick: () => this.browse(true) }))];
       const name = h('input', { type: 'text', value: document.title.slice(0, 60), maxLength: 120, ariaLabel: 'Название комплекта', data: { focus: 'name' } });
       return [
-        h('button', { className: 'main', textContent: again ? 'Вставить ещё раз' : !set.readyFiles ? 'Пока вставлять нечего' : all ? 'Вставить всё' : `Вставить ${set.readyFiles} ${files(set.readyFiles)}`, disabled: blocked || set.working || !set.readyFiles, onclick: () => void this.session.insertAll(), data: { act: 'insert', focus: 'insert' } }),
+        stuck ? h('button', { className: 'main', textContent: answer?.text ?? 'Выбрать, как быть', disabled: blocked, onclick: () => (answer ? answer.run() : row?.reveal()), data: { act: 'decide', focus: 'decide' } })
+        : h('button', { className: 'main', textContent: again ? 'Вставить ещё раз' : !set.readyFiles ? 'Пока вставлять нечего' : all ? 'Вставить всё' : `Вставить ${set.readyFiles} ${files(set.readyFiles)}`, disabled: blocked || set.working || !set.readyFiles, onclick: () => void this.session.insertAll(), data: { act: 'insert', focus: 'insert' } }),
         this.naming && !set.saved && h('form', { onsubmit: (e: Event) => { e.preventDefault(); this.naming = false; void this.session.save(name.value.trim() || 'Комплект'); } }, name, h('button', { className: 'small', textContent: 'Сохранить', data: { act: 'save' } })),
         this.naming && !set.saved && h('p', { className: 'fine' }, 'Оригиналы останутся на этом компьютере, пока ты их не удалишь.'),
         h('div', { className: 'side' },
