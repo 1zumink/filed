@@ -1,5 +1,5 @@
 // Помощники для тестов просмотра. Демо-страница отдаётся со строгим CSP, так что он проверяется заодно.
-import { $, drop, open, until } from './harness.mjs';
+import { $, browser, drop, open, until } from './harness.mjs';
 
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const inPanel = (page, fn, ...args) => page.evaluate(`(${fn})(document.querySelector('prolezet-panel').shadowRoot, ...${JSON.stringify(args)})`);
@@ -23,4 +23,14 @@ export async function pack(...names) {
   await until(page, /^(Все готовы|\d+ из \d+ готовы?)/);
   await wait(1000);
   return page;
+}
+
+/** Нажатие на значок расширения: сама кнопка живёт в окне Chrome, до неё тесту не дотянуться. */
+export async function icon(page) {
+  await page.bringToFront();
+  const target = await browser.waitForTarget((t) => t.type() === 'service_worker');
+  await (await target.worker()).evaluate(async () => {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    chrome.action.onClicked.dispatch(tab);
+  });
 }

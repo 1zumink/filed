@@ -88,3 +88,12 @@ export function findFields(root: ParentNode = document): FileField[] {
     return { input, key: field.key, label: field.label, accept: input.accept.slice(0, 500), multiple: input.multiple, text: field.text };
   });
 }
+
+const FILLABLE = 'input:not([type]), input[type=text], input[type=email], input[type=tel], input[type=date], input[type=number], select, textarea';
+
+/** Похоже ли на анкету. Одно поле для файла бывает и у строки чата, поэтому ищем рядом с ним обычные поля. */
+export function looksLikeForm(fields: FileField[]): boolean {
+  if (fields.length !== 1) return fields.length > 1;
+  const { form } = fields[0]!.input;
+  return !!form && [...form.querySelectorAll<HTMLElement>(FILLABLE)].filter((el) => el.checkVisibility()).length >= 2;
+}

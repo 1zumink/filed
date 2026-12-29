@@ -31,6 +31,7 @@ export class Panel {
   /** Вместо формы показываем список комплектов. */
   private browsing = false;
   onclose = () => {};
+  ondismiss = () => {};
   /** Первую отрисовку готового комплекта не анимируем: человек этого уже не ждёт. */
   private seen: string | null = null;
   private pickFor: { key: string; replace: boolean } | null = null;
@@ -47,7 +48,10 @@ export class Panel {
   private readonly view = (documentId: string) => this.viewer.open(documentId, ordered(this.session.state.set));
 
   private readonly launcher = h('button', { className: 'launcher', data: { act: 'open' }, onclick: () => this.toggle(true) },
-    markIcon(), h('span', { className: 'word' }, 'Собрать комплект'));
+    markIcon(), h('span', { className: 'word' }, h('b', {}, 'Возможно, здесь есть форма'), h('span', {}, 'Нажми, чтобы собрать комплект')));
+  /** Внизу страницы: сначала подсказка, а когда панель уже открывали и свернули, короткая кнопка. И то и другое можно убрать. */
+  private readonly dock = h('div', { className: 'dock' }, this.launcher,
+    h('button', { className: 'drop', title: 'Убрать. Открыть снова можно значком Filed', ariaLabel: 'Убрать подсказку. Открыть Filed снова можно значком расширения', data: { act: 'dismiss' }, onclick: () => this.ondismiss() }));
   private readonly input = h('input', { type: 'file', multiple: true, hidden: true, data: { role: 'files' } });
   private readonly head = new Part(h('div', { role: 'status' }));
   private readonly notice = new Part(h('div', { className: 'notice', role: 'alert' }));
@@ -82,7 +86,7 @@ export class Panel {
     this.root.adoptedStyleSheets = [css];
     this.sizing = resizable(this.panel);
     this.panel.append(...this.sizing.grips);
-    this.root.append(this.launcher, this.panel, this.viewer.el);
+    this.root.append(this.dock, this.panel, this.viewer.el);
     this.input.onchange = () => {
       const chosen = [...(this.input.files ?? [])];
       this.input.value = '';
@@ -133,7 +137,8 @@ export class Panel {
     this.open = open;
     this.browsing = false;
     if (open) loadFont();
-    this.launcher.hidden = open;
+    this.dock.hidden = open;
+    if (open) this.launcher.querySelector('.word')!.replaceChildren(h('b', {}, 'Собрать комплект'));
     this.panel.hidden = !open;
     this.render(this.session.state);
     this.root.querySelector<HTMLElement>(open ? '.close' : '.launcher')?.focus({ preventScroll: true });

@@ -4,7 +4,7 @@ import { copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { $, base, browser, drop, LETTER, MEDICAL, open, PASSPORT, PHOTO, samples, shot, status, until } from './harness.mjs';
-import { wait } from './viewing.mjs';
+import { icon, wait } from './viewing.mjs';
 
 const box = (page) => page.$eval($('.panel'), (el) => { const { x, y, width, height, right, bottom } = el.getBoundingClientRect(); return { x, y, width, height, right, bottom }; });
 const fields = (page) => page.$$eval($('.row'), (rows) => rows.filter((r) => r.dataset.status === 'done').map((r) => r.dataset.field.split('|')[0]));
@@ -19,15 +19,6 @@ async function opened(action) {
   await page.setViewport({ width: 1280, height: 860 });
   await page.waitForSelector($('.panel'), { visible: true, timeout: 8000 });
   return page;
-}
-/** Нажатие на значок расширения: сама кнопка живёт в окне Chrome, до неё тесту не дотянуться. */
-async function icon(page) {
-  await page.bringToFront();
-  const target = await browser.waitForTarget((t) => t.type() === 'service_worker');
-  await (await target.worker()).evaluate(async () => {
-    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-    chrome.action.onClicked.dispatch(tab);
-  });
 }
 
 /** Свой комплект под своим именем: на общем сервере рядом могут лежать чужие. */

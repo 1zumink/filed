@@ -35,9 +35,11 @@ export const PANEL_CSS = `
   ${BASE}
   [hidden] { display: none !important; }
 
-  .launcher { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 20px 0 8px; font-weight: 700; font-size: 15px; border-radius: 99px; background: var(--bg); box-shadow: 0 0 0 1px #00000014, 0 8px 24px #0000002e; }
-  .launcher:focus-visible { box-shadow: 0 0 0 6.5px #fff, 0 8px 24px #0000002e; }
-  .launcher .mark { width: 36px; height: 36px; }
+  .dock { display: flex; align-items: center; max-width: calc(100vw - 32px); padding-right: 10px; border-radius: 26px; background: var(--bg); box-shadow: 0 0 0 1px #00000014, 0 8px 24px #0000002e; transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out); }
+  @starting-style { .dock { opacity: 0; transform: translateY(24px); } }
+  .launcher { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 10px 10px 12px; border-radius: 26px; text-align: left; font-size: 14px; line-height: 1.3; }
+  .launcher .mark { width: 36px; height: 36px; flex: none; } .word b { display: block; font-size: 15px; font-weight: 700; } .word span { color: var(--soft); }
+  @media (hover: hover) { .launcher:hover b { color: var(--blue); } }
 
   .panel { container: panel / inline-size; position: relative; width: min(var(--w, 400px), calc(100vw - 32px)); height: var(--h, auto); max-height: calc(100vh - 32px); display: flex; flex-direction: column; border-radius: 28px; background: var(--bg);
     box-shadow: 0 0 0 1px #00000014, 0 16px 48px #00000033; transform-origin: bottom right; transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out), background-color 140ms ease; }
@@ -167,6 +169,6 @@ export const PANEL_CSS = `
 
   @media (prefers-reduced-motion: reduce) {
     .thumb.above.work .leaf { animation: none; }
-    .panel, .filled .files, .main, .small, .dark, .link { transition: opacity 180ms; transform: none !important; }
+    .dock, .panel, .filled .files, .main, .small, .dark, .link { transition: opacity 180ms; transform: none !important; }
   }
 `;
