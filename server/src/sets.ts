@@ -5,7 +5,7 @@ import type { Config } from './config.ts';
 import { transaction, type Db } from './db.ts';
 import { FinalError } from './core/errors.ts';
 import { canBecome, type Kind } from './core/kinds.ts';
-import { alike, arrange, meaningful, pageMark, recognized, type MatchFile } from './core/match.ts';
+import { alike, arrange, meaningful, pageMark, recognized, tokens, type MatchFile } from './core/match.ts';
 import { readRequirement } from './core/requirements.ts';
 import { inspect } from './process/fit.ts';
 import { merge, type PageRef } from './process/merge.ts';
@@ -505,14 +505,48 @@ export class Sets {
       await Promise.all(copied.map(({ path }) => rm(path, { force: true })));
       throw error;
     }
-    // Кто лежал в одном поле отдельными файлами, идёт в новую форму тоже вместе.
-    const friends = this.fields(fromId).filter((f) => f.mode === 'separate').map((f) => this.placed(fromId, f.key).flatMap((d) => ids.get(d.id) ?? []));
-    this.arrange(setId, friends);
-    for (const group of friends) {
-      const { field_key: key } = this.docs(setId).find((d) => d.id === group[0]) ?? { field_key: null };
-      if (key && group.length > 1 && this.field(setId, key).multiple) this.separate(setId, key);
+    const groups = this.restore(setId, fromId, ids);
+    // Кому места не нашлось, раскладываем по именам, как новые файлы. Лежали вместе: идут вместе.
+    this.arrange(setId, groups.map((g) => g.ids));
+    for (const { ids: [first], separate } of groups) {
+      const { field_key: key } = this.docs(setId).find((d) => d.id === first) ?? { field_key: null };
+      if (key && separate && this.placed(setId, key).length > 1 && this.field(setId, key).multiple) this.separate(setId, key);
     }
     return this.view(setId);
+  }
+
+  /**
+   * Файлы встают туда, где лежали: имя «IMG_0001» ничего не говорит, а человек уже показал, что это фото.
+   * В другой форме ищем поле с той же подписью, потом с подписью про то же самое.
+   */
+  private restore(setId: string, fromId: string, ids: Map<string, string>) {
+    const docs = new Map(this.docs(setId).map((d) => [d.id, d]));
+    const same = this.set(setId).site === this.set(fromId).site;
+    const groups = this.fields(fromId).map((field) => ({ field, separate: field.mode === 'separate', ids: this.placed(fromId, field.key).flatMap((d) => ids.get(d.id) ?? []) })).filter((g) => g.ids.length);
+    transaction(this.db, () => {
+      const free = () => this.fields(setId).filter((f) => !this.placed(setId, f.key).length);
+      const fits = (g: { ids: string[] }, field: FieldRow) => g.ids.map((id) => docs.get(id)!).filter((d) => canBecome(d.kind!, d.pages!, formatsOf(field.formats)));
+      const settle = (g: { ids: string[] }, field: FieldRow | undefined) => {
+        const good = field ? fits(g, field) : [];
+        if (field && good.length) this.put(setId, field.key, good, 'manual');
+        return good.length > 0;
+      };
+      const plain = (label: string) => tokens(label).join(' ');
+      let rest = groups.filter((g) => !settle(g, free().find((f) => f.key === g.field.key)));
+      rest = rest.filter((g) => !settle(g, free().find((f) => plain(f.label) === plain(g.field.label))));
+      // Подпись старого поля говорит о документе больше, чем имя файла.
+      const files: MatchFile[] = rest.map((g) => {
+        const d = g.ids.map((id) => docs.get(id)!).reduce((x, y) => (y.pages! > x.pages! ? y : x));
+        return { id: g.ids[0]!, name: `${g.field.label}.${d.kind}`, kind: d.kind!, pages: d.pages!, width: d.width, height: d.height };
+      });
+      const found = arrange(files, free().map((f) => ({ key: f.key, label: f.label, formats: formatsOf(f.formats) })));
+      rest.forEach((g, i) => { if (found[i]!.fieldKey) settle(g, this.field(setId, found[i]!.fieldKey!)); });
+      // Что человек сам вынул из полей, в той же форме обратно не засовываем.
+      if (same) for (const d of this.docs(fromId)) {
+        if (!d.field_key && d.placed_by === 'manual' && ids.has(d.id)) this.db.prepare(`UPDATE documents SET placed_by = 'manual' WHERE id = ?`).run(ids.get(d.id)!);
+      }
+    });
+    return groups;
   }
 
   list() {

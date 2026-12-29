@@ -1,7 +1,9 @@
 // Комплекты внутри панели, форма с комплектом в новой вкладке, размер панели.
 import assert from 'node:assert/strict';
+import { copyFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { $, base, browser, drop, LETTER, MEDICAL, open, PASSPORT, shot, status, until } from './harness.mjs';
+import { $, base, browser, drop, LETTER, MEDICAL, open, PASSPORT, PHOTO, samples, shot, status, until } from './harness.mjs';
 import { wait } from './viewing.mjs';
 
 const box = (page) => page.$eval($('.panel'), (el) => { const { x, y, width, height, right, bottom } = el.getBoundingClientRect(); return { x, y, width, height, right, bottom }; });
@@ -161,5 +163,27 @@ test('панель тянется мышкой и с клавиатуры, ра�
   const now = await box(page);
   await page.mouse.click(now.x + 5, now.y + 5, { count: 2 });
   assert.equal((await box(page)).width, 400);
+  await page.close();
+});
+
+test('файл с непонятным именем, положенный руками, возвращается на своё место', async () => {
+  await copyFile(join(samples, PHOTO), join(samples, 'IMG_0042.png'));
+  let page = await open('/');
+  await until(page, /^Кидай/);
+  await drop(page, 'IMG_0042.png');
+  const select = await page.waitForSelector($('[data-loose="IMG_0042.png"] select'));
+  await select.select(await select.$$eval('option', (all) => all.find((o) => o.textContent.startsWith('Фото')).value));
+  await until(page, /^1 из 5 пролез\./);
+  await page.click($('[data-act=name]'));
+  await page.$eval($('[data-focus=name][type=text]'), (el) => { el.value = 'С фоткой'; });
+  await page.click($('[data-act=save]'));
+  await page.waitForFunction(() => document.querySelector('prolezet-panel').shadowRoot.textContent.includes('Сохранён: С фоткой'));
+  await page.close();
+  page = await open('/');
+  await until(page, /^Кидай/);
+  await page.evaluate(() => [...document.querySelector('prolezet-panel').shadowRoot.querySelectorAll('[data-act=reuse]')].find((b) => b.textContent.includes('С фоткой')).click());
+  await until(page, /^1 из 5 пролез\./);
+  assert.deepEqual(await fields(page), ['photo']);
+  assert.equal(await page.$($('[data-loose]')), null);
   await page.close();
 });
