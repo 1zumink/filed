@@ -5,7 +5,7 @@ import { fromBase64 } from './messages';
 const cache = new Map<string, Promise<ImageBitmap | null>>();
 
 /** Для картинки хватает этого: части собранного файла тоже подходят. */
-export type Pictured = Pick<DocumentView, 'id' | 'name' | 'kind' | 'job' | 'problem'>;
+export type Pictured = Pick<DocumentView, 'id' | 'name' | 'kind' | 'pages' | 'job' | 'problem'>;
 
 export const sideOf = (doc: Pictured): Side => (doc.job?.result ? 'result' : 'original');
 export const versionOf = (doc: Pictured, of: Side) => `${doc.id}:${of}:${of === 'result' ? doc.job?.result?.size : ''}`;
@@ -39,27 +39,45 @@ export function drawInto(leaf: HTMLElement, image: ImageBitmap, box: { w: number
 
 /** Одна мерка для всех файлов: вес на размер миниатюры не влияет. */
 export const THUMB = { w: 92, h: 112 };
+/** Стопка целиком занимает ту же мерку: место под края нижних листов берём у верхнего. */
+const STACK = 8;
 
 export class Thumb {
   readonly leaf = h('span', { className: 'paper leaf' });
   readonly el: HTMLButtonElement;
   private version = '';
   private readonly page: number;
+  /** Отдельная страница, а не файл: стопкой её не рисуем. */
+  private readonly single: boolean;
+  private readonly tag = h('span', { className: 'kind', ariaHidden: 'true' }, 'PDF');
 
-  constructor(doc: Pictured, open: (documentId: string) => void, page = 1) {
-    this.page = page;
-    this.el = h('button', { type: 'button', className: 'thumb', data: { ...(page === 1 ? { thumb: doc.id } : {}), focus: `thumb-${doc.id}-${page}` }, onclick: () => open(doc.id) }, this.leaf);
+  constructor(doc: Pictured, open: (documentId: string) => void, page?: number) {
+    this.single = page !== undefined;
+    this.page = page ?? 1;
+    this.el = h('button', { type: 'button', className: 'thumb', data: { ...(this.page === 1 ? { thumb: doc.id } : {}), focus: `thumb-${doc.id}-${this.page}` }, onclick: () => open(doc.id) }, this.leaf);
     this.update(doc);
   }
 
   update(doc: Pictured) {
     const of = sideOf(doc);
     const version = versionOf(doc, of);
-    this.el.ariaLabel = `Посмотреть ${doc.name}`;
+    const pages = doc.pages ?? 1;
+    const pdf = !this.single && (of === 'result' ? doc.job!.result!.kind : doc.kind) === 'pdf';
+    const stack = pdf && pages > 1;
+    this.el.ariaLabel = `Посмотреть ${doc.name}${pdf ? `, PDF, ${pages} стр.` : ''}`;
+    this.el.classList.toggle('pdf', pdf);
+    this.el.classList.toggle('stack', stack);
+    this.el.classList.toggle('deep', stack && pages > 2);
+    if (!pdf) this.tag.remove();
+    else if (!this.tag.isConnected) this.leaf.append(this.tag);
     this.el.title = doc.name;
     this.el.classList.toggle('broken', !!doc.problem);
     if (version === this.version) return;
     this.version = version;
-    void bitmap(doc, of, this.page).then((image) => { if (image && this.version === version) drawInto(this.leaf, image, THUMB); });
+    void bitmap(doc, of, this.page).then((image) => { 
+      if (!image || this.version !== version) return;
+      drawInto(this.leaf, image, stack ? { w: THUMB.w - STACK, h: THUMB.h - STACK } : THUMB);
+      if (pdf) this.leaf.append(this.tag);
+    });
   }
 }

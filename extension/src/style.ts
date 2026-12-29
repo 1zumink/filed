@@ -68,6 +68,12 @@ export const PANEL_CSS = `
   .thumb { position: relative; display: grid; place-items: center; width: 92px; height: 112px; flex: none; cursor: zoom-in; }
   .row .thumb { position: absolute; left: 76px; top: calc(var(--band) / 2); }
   .leaf { display: block; width: 78px; height: 104px; box-shadow: 0 0 0 1px #0003; }
+  /* PDF не спутать с фоткой: метка на листе, у одной страницы загнут угол, у нескольких за первой видны следующие. */
+  .kind { position: absolute; left: 0; bottom: 0; background: var(--ink); color: #fff; font-size: 12px; line-height: 1; font-weight: 700; padding: 3px 5px; }
+  .pdf:not(.stack) .leaf { clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%); box-shadow: none; } .pdf:not(.stack) { filter: drop-shadow(0 0 1px #0009); }
+  .pdf:not(.stack) .leaf::after { content: ''; position: absolute; right: 0; top: 0; width: 16px; height: 16px; background: linear-gradient(45deg, #cfc4b4 50%, transparent 50%); box-shadow: 0 0 0 1px #0005; }
+  .stack .leaf { transform: translate(-4px, 4px); box-shadow: 0 0 0 1px #0005, 4px -4px 0 0 var(--paper), 4px -4px 0 1px #0006; }
+  .deep .leaf { box-shadow: 0 0 0 1px #0005, 4px -4px 0 0 var(--paper), 4px -4px 0 1px #0006, 8px -8px 0 0 var(--paper), 8px -8px 0 1px #0006; }
   .thumb::before, .thumb::after { content: ''; position: absolute; left: 50%; top: 50%; opacity: 0; transition: opacity 140ms var(--ease-out); pointer-events: none; z-index: 1; }
   .thumb::before { width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: var(--ink); }
   .thumb::after { width: 16px; height: 16px; margin: -8px; background: linear-gradient(#fff 0 0) center / 16px 2.5px no-repeat, linear-gradient(#fff 0 0) center / 2.5px 16px no-repeat; }
@@ -75,6 +81,8 @@ export const PANEL_CSS = `
   @media (hover: hover) { .thumb:hover::before, .thumb:hover::after { opacity: 1; } }
   @media (hover: none) { .thumb::before, .thumb::after { opacity: .85; } }
   .thumb.above { z-index: 2; } .thumb.above .leaf { box-shadow: 0 8px 18px #0005, 0 0 0 1px #0002; }
+  .thumb.above.pdf:not(.stack) { filter: drop-shadow(0 6px 8px #0006); }
+  .thumb.above.stack .leaf { box-shadow: 0 0 0 1px #0005, 4px -4px 0 0 var(--paper), 4px -4px 0 1px #0006, 8px 8px 18px #0005; }
   .thumb.above.work .leaf { animation: press 900ms var(--ease-in-out) infinite alternate; }
   .sheet .thumb:focus-visible { outline: none; } .sheet:has(.thumb:focus-visible) .hole { outline: 3px solid var(--ink); outline-offset: 2px; }
   .thumb.broken .leaf { clip-path: polygon(0 0, 100% 0, 100% 46%, 84% 53%, 66% 45%, 48% 54%, 30% 46%, 14% 53%, 0 47%, 0 0, 0 53%, 14% 59%, 30% 52%, 48% 60%, 66% 51%, 84% 59%, 100% 52%, 100% 100%, 0 100%); }

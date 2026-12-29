@@ -682,6 +682,7 @@ export const VIEWER_CSS = `
   .v-bottom { position: absolute; inset: auto 0 0; padding: 20px 16px 12px; background: linear-gradient(transparent, #130b08cc 40%); pointer-events: none; }
   .v-strip { display: flex; gap: 6px; width: fit-content; max-width: 100%; margin: 0 auto; padding: 4px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; }
   .v-strip .thumb { zoom: .68; cursor: pointer; opacity: .55; transition: opacity 140ms var(--ease-out); } .v-strip .thumb::before, .v-strip .thumb::after { display: none; }
+  .v-strip .kind { font-size: 17px; } .v-strip .pdf:not(.stack) .leaf { clip-path: none; } .v-strip .pdf .leaf::after { display: none; }
   .v-strip .thumb[aria-current=true] { opacity: 1; } .v-strip .thumb[aria-current=true] .leaf { outline: 4px solid var(--sheet); outline-offset: 2px; }
   .idle .v-strip { pointer-events: none; }
   .v-divider { position: absolute; left: -22px; top: 0; bottom: 0; width: 44px; cursor: ew-resize; touch-action: none; }

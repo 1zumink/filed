@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import sharp from 'sharp';
-import { $, base, external, hasGs, MEDICAL, PASSPORT, PHOTO, samples, server, shot } from './harness.mjs';
+import { $, base, DIPLOMA, external, hasGs, MEDICAL, PASSPORT, PHOTO, samples, server, shot } from './harness.mjs';
 import { wait, inPanel, isOpen, waitOpen, title, ready, thumb, focused, pack } from './viewing.mjs';
 
 test('миниатюры: одна мерка, документ целиком, есть и у неразложенных', async () => {
@@ -169,5 +169,26 @@ test('медленный сервер: видно, что файл загруж�
     await ready(page, 'Infinity');
     assert.equal(await page.$eval($('.v-note'), (el) => el.hidden), true);
   } finally { viewer.info = info; }
+  await page.close();
+});
+
+test('PDF видно сразу: метка, у нескольких страниц стопка, у фото ничего лишнего', { skip: hasGs ? false : 'нет Ghostscript' }, async () => {
+  const page = await pack(PHOTO, PASSPORT, DIPLOMA);
+  const seen = await inPanel(page, (root) => Object.fromEntries([...root.querySelectorAll('.panel .thumb')].map((t) => {
+    const [leaf, box] = [t.querySelector('.leaf').getBoundingClientRect(), t.getBoundingClientRect()];
+    const inside = leaf.left >= box.left - 1 && leaf.bottom <= box.bottom + 1 && leaf.right + 8 <= box.right + 1 && leaf.top - 8 >= box.top - 1;
+    return [t.title, { tag: t.querySelector('.kind')?.textContent ?? null, stack: t.classList.contains('stack'), says: t.ariaLabel, inside }];
+  })));
+  assert.deepEqual([seen[PHOTO].tag, seen[PHOTO].stack], [null, false]);
+  assert.deepEqual([seen[PASSPORT].tag, seen[PASSPORT].stack], ['PDF', false], 'картинка стала PDF из одной страницы');
+  assert.deepEqual([seen[DIPLOMA].tag, seen[DIPLOMA].stack, seen[DIPLOMA].inside], ['PDF', true, true]);
+  assert.match(seen[DIPLOMA].says, /PDF, 3 стр\.$/);
+  assert.match(await inPanel(page, (root) => root.querySelector('[data-field^="diploma"] .state').textContent), /, 3 стр\.$/);
+  await shot(page, 'pdf-stack');
+  await (await thumb(page, DIPLOMA)).click();
+  await waitOpen(page, true);
+  await ready(page, '150');
+  await wait(300);
+  await shot(page, 'pdf-stack-viewer');
   await page.close();
 });

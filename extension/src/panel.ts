@@ -212,7 +212,7 @@ export class Panel {
     const hint = fields.find((f) => f.key === doc.suggestion);
     const why = doc.problem ? `${doc.problem.text}.` : hint ? `Похоже на «${hint.label}», но не уверен` : doc.surplus ? '' : 'По имени не понять, что это';
     const el = h('div', { className: 'card', data: { loose: doc.name } }, new Thumb(doc, this.view).el, h('div', {},
-      h('b', {}, doc.name), `, ${size(doc.size)}`,
+      h('b', {}, doc.name), `, ${size(doc.size)}${(doc.pages ?? 1) > 1 ? `, ${doc.pages} стр.` : ''}`,
       why && h('p', { className: 'hint' }, why),
       !doc.problem && mover(doc, fields, this.session, 'Куда'),
       h('div', { className: 'acts' },

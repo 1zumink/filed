@@ -262,12 +262,14 @@ export class Row {
   }
 }
 
+/** «3 стр.» пишем, только когда страниц несколько. */
 function stateOf(doc: DocumentView): string {
   const { job } = doc;
+  const pages = (doc.pages ?? 1) > 1 ? `, ${doc.pages} стр.` : '';
   const from = doc.parts ? `${doc.parts.length} ${plural(doc.parts.length, 'файл', 'файла', 'файлов')}, ${size(doc.size)}` : size(doc.size);
   if (job?.result) {
-    if (job.outcome === 'as_is' && !doc.parts) return `${from}, уже подходит`;
-    return `${from} → ${size(job.result.size)}${job.result.kind === doc.kind && !doc.parts ? '' : `, ${job.result.kind.toUpperCase()}`}`;
+    if (job.outcome === 'as_is' && !doc.parts) return `${from}${pages}, уже подходит`;
+    return `${from} → ${size(job.result.size)}${job.result.kind === doc.kind && !doc.parts ? '' : `, ${job.result.kind.toUpperCase()}`}${pages}`;
   }
   if (job?.status === 'queued') return job.problem ? `Пробую ещё раз, попытка ${job.attempts + 1}` : `${from}, ждёт очереди`;
   return job?.steps.at(-1) ?? `Ужимаю ${size(doc.size)}`;
