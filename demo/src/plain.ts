@@ -1,4 +1,4 @@
-import { judge, type Kind } from './check';
+import { judge, type Kind, type Rule, type Verdict } from './check';
 
 const form = document.querySelector<HTMLFormElement>('#application')!;
 const result = document.querySelector<HTMLElement>('#result')!;
@@ -9,16 +9,22 @@ const ruleOf = (input: HTMLInputElement) => ({
   maxBytes: Number(input.dataset.max),
 });
 
+/** Лимит у поля на каждый файл. Одна ошибка бракует всё поле. */
+async function judgeAll(files: File[], rule: Rule): Promise<Verdict> {
+  const all = await Promise.all(files.map((file) => judge(file, rule)));
+  return { ok: all.every((v) => v.ok), text: all.map((v) => v.text).join('. ') };
+}
+
 for (const input of inputs) {
   const status = input.closest('.field')!.querySelector<HTMLElement>('.status')!;
   input.addEventListener('change', async () => {
-    const file = input.files?.[0];
-    if (!file) {
+    const files = [...(input.files ?? [])];
+    if (!files.length) {
       status.textContent = '';
       delete status.dataset.ok;
       return;
     }
-    const verdict = await judge(file, ruleOf(input));
+    const verdict = await judgeAll(files, ruleOf(input));
     status.textContent = verdict.text;
     status.dataset.ok = String(verdict.ok);
   });
@@ -32,12 +38,12 @@ form.addEventListener('submit', async (event) => {
   let accepted = 0;
   for (const input of inputs) {
     const title = form.querySelector(`label[for="${input.id}"]`)!.textContent!;
-    const file = data.get(input.name) as File;
-    if (!file.size) {
+    const files = (data.getAll(input.name) as File[]).filter((f) => f.size);
+    if (!files.length) {
       lines.push(`${title}: файла нет`);
       continue;
     }
-    const verdict = await judge(file, ruleOf(input));
+    const verdict = await judgeAll(files, ruleOf(input));
     if (verdict.ok) accepted++;
     lines.push(`${title}: ${verdict.text}`);
   }

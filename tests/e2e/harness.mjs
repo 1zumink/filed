@@ -65,7 +65,7 @@ export async function until(page, pattern) {
 export async function open(path, prepare) {
   const page = await browser.newPage();
   await prepare?.(page);
-  await page.setViewport({ width: 1280, height: 860 });
+  await page.setViewport({ width: 1280, height: 860, deviceScaleFactor: Number(process.env.DPR || 1) });
   await page.goto(base + path);
   if (path.includes('react')) await page.waitForSelector('#certificate');
   await page.waitForSelector($('[data-act=open]'));

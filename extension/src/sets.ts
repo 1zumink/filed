@@ -48,7 +48,7 @@ function card(set: SetSummary) {
     h('h3', {}, set.name ?? set.title),
     h('p', { className: 'meta' }, `${place}, ${date.format(set.insertedAt ?? set.createdAt)}. ${set.insertedAt ? 'Вставлен в форму' : 'Ещё не вставлен'}`),
     h('ul', {}, ...set.documents.map((d) => h('li', {},
-      h('span', {}, d.name, d.field ? ` в поле «${d.field}»` : ''),
+      h('span', {}, d.name, d.parts > 0 && ` из ${d.parts} ${plural(d.parts, 'файла', 'файлов', 'файлов')}`, d.field ? ` в поле «${d.field}»` : ''),
       h('span', {}, d.resultSize && d.resultSize !== d.size ? `${size(d.size)} → ${size(d.resultSize)}` : size(d.size))))),
     h('div', { className: 'acts' },
       set.site.startsWith('http') && h('a', { href: set.site, target: '_blank', rel: 'noreferrer', className: 'link', style: 'color: inherit' }, 'Открыть форму'),

@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, type PDFImage } from 'pdf-lib';
 import { FinalError } from '../core/errors.ts';
 import type { Kind } from '../core/kinds.ts';
 
@@ -76,19 +76,22 @@ export async function fitImage(input: Uint8Array, target: Raster, maxBytes: numb
 
 const A4 = [595.28, 841.89] as const;
 
-export async function imageToPdf(input: Uint8Array, maxBytes: number | null, step: Step): Promise<Buffer> {
-  // Обёртка PDF весит меньше 2 КБ.
-  const room = maxBytes === null ? null : maxBytes - 2000;
-  if (room !== null && room <= 0) throw new FinalError('unreadable', 'Лимит поля слишком мал для PDF');
-  const jpeg = await fitImage(input, 'jpg', room, step);
-  const pdf = await PDFDocument.create();
-  const image = await pdf.embedJpg(jpeg);
+export function placeOnA4(pdf: PDFDocument, image: PDFImage) {
   const [w, h] = image.width > image.height ? [A4[1], A4[0]] : A4;
   const page = pdf.addPage([w, h]);
   const k = Math.min(w / image.width, h / image.height);
   page.drawImage(image, {
     x: (w - image.width * k) / 2, y: (h - image.height * k) / 2, width: image.width * k, height: image.height * k,
   });
+}
+
+export async function imageToPdf(input: Uint8Array, maxBytes: number | null, step: Step): Promise<Buffer> {
+  // Обёртка PDF весит меньше 2 КБ.
+  const room = maxBytes === null ? null : maxBytes - 2000;
+  if (room !== null && room <= 0) throw new FinalError('unreadable', 'Лимит поля слишком мал для PDF');
+  const jpeg = await fitImage(input, 'jpg', room, step);
+  const pdf = await PDFDocument.create();
+  placeOnA4(pdf, await pdf.embedJpg(jpeg));
   step('Положил на страницу A4');
   return Buffer.from(await pdf.save());
 }

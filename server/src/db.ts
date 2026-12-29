@@ -86,10 +86,25 @@ CREATE INDEX IF NOT EXISTS jobs_queue ON jobs(status, run_after);
 CREATE INDEX IF NOT EXISTS jobs_document ON jobs(document_id);
 `;
 
+// Каждый шаг выполняется один раз, номер последнего лежит в user_version. Старые шаги не меняем, только дописываем новые.
+const MIGRATIONS = [
+  // Несколько файлов в одном поле. Собранный PDF это документ, у которого есть части (parent_id) и порядок страниц (layout).
+  `ALTER TABLE documents ADD COLUMN parent_id TEXT REFERENCES documents(id) ON DELETE CASCADE;
+   ALTER TABLE documents ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE documents ADD COLUMN layout TEXT;
+   ALTER TABLE set_fields ADD COLUMN multiple INTEGER NOT NULL DEFAULT 0;
+   ALTER TABLE set_fields ADD COLUMN mode TEXT;
+   CREATE INDEX documents_parent ON documents(parent_id);`,
+];
+
 export function openDb(path: string): Db {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
   db.exec(SCHEMA);
+  const { user_version: version } = db.prepare('PRAGMA user_version').get() as { user_version: number };
+  for (let step = version; step < MIGRATIONS.length; step++) {
+    transaction(db, () => db.exec(`${MIGRATIONS[step]} PRAGMA user_version = ${step + 1};`));
+  }
   return db;
 }
 

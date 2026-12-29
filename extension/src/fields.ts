@@ -3,6 +3,7 @@ export interface FileField {
   key: string;
   label: string;
   accept: string;
+  multiple: boolean;
   /** Текст рядом с полем: там сайты пишут лимиты. */
   text: string;
 }
@@ -61,6 +62,6 @@ export function findFields(root: ParentNode = document): FileField[] {
     const base = `${stable}|${label}`.slice(0, 280);
     const n = (seen.get(base) ?? 0) + 1;
     seen.set(base, n);
-    return { input, key: n > 1 ? `${base}#${n}` : base, label, accept: input.accept.slice(0, 500), text: nearText(input) };
+    return { input, key: n > 1 ? `${base}#${n}` : base, label, accept: input.accept.slice(0, 500), multiple: input.multiple, text: nearText(input) };
   });
 }

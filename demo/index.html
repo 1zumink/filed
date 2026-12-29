@@ -14,6 +14,7 @@
   <main>
     <h1>Подача документов</h1>
     <p class="note">Университет вымышленный. Форма никуда ничего не отправляет.</p>
+    <p class="note">Файлы для пробы лежат в <code>demo/samples</code>. Паспорт двумя снимками: папка «паспорт из двух картинок».</p>
     <form id="application" novalidate>
       <div class="field">
         <label for="photo">Фотография 3×4</label>
@@ -29,8 +30,8 @@
       </div>
       <div class="field">
         <label for="diploma">Аттестат или диплом с приложением</label>
-        <p class="hint">PDF, до 2 МБ</p>
-        <input id="diploma" name="diploma" type="file" accept=".pdf" data-kinds="pdf" data-max="2000000">
+        <p class="hint">PDF, каждый файл до 2 МБ. Можно приложить несколько</p>
+        <input id="diploma" name="diploma" type="file" multiple accept=".pdf" data-kinds="pdf" data-max="2000000">
         <p class="status" aria-live="polite"></p>
       </div>
       <div class="field">

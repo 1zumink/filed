@@ -1,10 +1,15 @@
 // Состояние комплекта на странице. Ничего не знает о том, как оно нарисовано.
-import { api, ServerError, type SetSummary, type SetView } from './client';
+import { api, ServerError, type DocumentView, type FieldView, type SetSummary, type SetView } from './client';
 import { findFields, type FileField } from './fields';
-import { insertFile, type InsertResult } from './insert';
+import { insertFiles, type InsertResult } from './insert';
+import type { PageRef } from './pages';
 
 /** stamp говорит, какой именно файл вставляли: после замены документа отметка гаснет. */
 export type InsertMark = InsertResult & { stamp: string; reason?: string };
+
+/** Документы поля в том порядке, в каком они уйдут в форму. */
+export const docsOf = (set: SetView, field: FieldView): DocumentView[] => field.documentIds.flatMap((id) => set.documents.find((d) => d.id === id) ?? []);
+export const stampOf = (docs: DocumentView[]) => docs.filter((d) => d.job?.result).map((d) => `${d.id}:${d.job!.result!.size}`).join();
 
 export interface State {
   fields: FileField[];
@@ -119,24 +124,25 @@ export class Session {
     });
   }
 
-  /** fieldKey: человек сам показал, в какое поле этот файл. */
-  add(files: File[], fieldKey: string | null = null) {
+  /** fieldKey: человек сам показал, в какое поле эти файлы. replace: новый файл вместо прежнего, а не вдобавок. */
+  add(files: File[], fieldKey: string | null = null, replace = false) {
     if (!files.length) return Promise.resolve();
     return this.guard('Раскладываю по полям', async () => {
       const id = await this.ensureSet();
       // Один неподъёмный файл не должен остановить всю пачку.
       const failed: string[] = [];
-      let last: string | null = null;
+      const ids: string[] = [];
       for (const file of files) {
         try {
-          last = (await api.upload(id, file)).id;
+          ids.push((await api.upload(id, file)).id);
         } catch (error) {
           if (error instanceof ServerError && error.offline) throw error;
           failed.push(`${file.name}: ${error instanceof Error ? error.message : error}`);
         }
       }
-      const byHand = fieldKey !== null && files.length === 1 && last !== null;
-      this.show(byHand ? await this.moveOrKeep(last!, fieldKey!) : await api.arrange(id));
+      if (!fieldKey) this.show(await api.arrange(id));
+      else if (replace && ids.length === 1) this.show(await this.moveOrKeep(ids[0]!, fieldKey));
+      else if (ids.length) this.show(await api.place(id, fieldKey, ids));
       if (failed.length) queueMicrotask(() => this.patch({ error: failed.join('\n') }));
     });
   }
@@ -153,6 +159,14 @@ export class Session {
   reuse(from: string) {
     return this.guard('Достаю комплект', async () => this.show(await api.reuse(await this.ensureSet(), from)));
   }
+  /** К тем файлам, что уже лежат в поле. Если их стало несколько, панель спросит, что с ними делать. */
+  place(documentId: string, fieldKey: string) { return this.guard(null, async () => this.show(await api.place(this.state.set!.id, fieldKey, [documentId]))); }
+  join(fieldKey: string, pages: PageRef[], allowUnsign: boolean) {
+    return this.guard('Собираю в один PDF', async () => this.show(await api.join(this.state.set!.id, fieldKey, pages, allowUnsign)));
+  }
+  separate(fieldKey: string) { return this.guard(null, async () => this.show(await api.separate(this.state.set!.id, fieldKey))); }
+  split(documentId: string) { return this.guard(null, async () => this.show(await api.split(documentId))); }
+  /** Единственный файл поля: остальные возвращаются к неразложенным. */
   move(documentId: string, fieldKey: string | null) { return this.guard(null, async () => this.show(await api.move(documentId, fieldKey))); }
   retry(documentId: string, allowUnsign = false) { return this.guard(null, async () => this.show(await api.retry(documentId, allowUnsign))); }
   remove(documentId: string) { return this.guard(null, async () => this.show(await api.removeDocument(documentId))); }
@@ -172,9 +186,11 @@ export class Session {
     return this.guard('Вставляю в форму', async () => {
       const set = this.state.set!;
       const inserts: Record<string, InsertMark> = {};
-      for (const doc of set.documents) {
-        if (!doc.fieldKey || doc.job?.status !== 'done') continue;
-        inserts[doc.fieldKey] = { ...(await this.insertOne(doc.fieldKey, () => api.download(doc))), stamp: `${doc.id}:${doc.job.result!.size}` };
+      for (const field of set.fields) {
+        const docs = docsOf(set, field).filter((d) => d.job?.status === 'done');
+        if (!docs.length) continue;
+        const load = async () => { const files: File[] = []; for (const doc of docs) files.push(await api.download(doc)); return files; };
+        inserts[field.key] = { ...(await this.insertOne(field.key, load)), stamp: stampOf(docs) };
         this.patch({ inserts: { ...this.state.inserts, ...inserts } });
       }
       const results = Object.fromEntries(Object.entries(inserts).map(([key, r]) => [key, r.status]));
@@ -182,15 +198,15 @@ export class Session {
     });
   }
 
-  private async insertOne(key: string, load: () => Promise<File>): Promise<InsertResult> {
+  private async insertOne(key: string, load: () => Promise<File[]>): Promise<InsertResult> {
     try {
-      const file = await load();
+      const files = await load();
       // Страница могла перерисоваться, поэтому ищем поле заново.
       const input = findFields().find((f) => f.key === key)?.input;
       if (!input) return { status: 'failed', reason: 'поле пропало со страницы' };
       const current = input.files?.[0];
       if (current && this.ours.get(input) !== current) return { status: 'failed', reason: 'в поле уже лежит другой файл' };
-      const result = insertFile(input, file);
+      const result = insertFiles(input, files);
       if (input.files?.[0]) this.ours.set(input, input.files[0]);
       return result;
     } catch (error) {

@@ -84,6 +84,16 @@ export const PANEL_CSS = `
   .more .steps { font-size: 14px; margin-bottom: 10px; list-style: none; }
   .move { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .move select { flex: 1; min-width: 0; max-width: 100%; }
 
+  .rest { padding-top: 0; } .say { font-size: 14.5px; margin-bottom: 10px; } .warn { background: var(--paper); padding: 8px 10px; }
+  .pages { list-style: none; margin: 0 0 12px; padding: 3px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; max-height: 372px; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) var(--sheet); }
+  .tile { background: var(--paper); border-radius: 2px; padding: 8px 6px 4px; display: flex; flex-direction: column; align-items: center; min-width: 0; cursor: grab; }
+  .tile.over { outline: 3px solid var(--ink); } .tile .name { font-size: 13.5px; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; margin-top: 5px; }
+  .shifts { display: flex; align-items: center; justify-content: space-between; width: 100%; } .shift { min-width: 34px; min-height: 32px; font-size: 17px; } .shift:disabled { opacity: .3; }
+  .ways { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-bottom: 8px; } .ways .small { min-height: 42px; padding: 0 16px; border-radius: 4px; }
+  .choice { list-style: none; } .choice li { display: flex; align-items: center; gap: 0 12px; padding: 4px 0; border-top: 1px solid var(--edge); font-size: 14.5px; } .choice li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .choice .link { flex: none; } .choice b { font-weight: 600; }
+  .row .choice .thumb, .row .tile .thumb, .row .other .thumb { position: relative; left: auto; top: auto; }
+  .other { display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; background: var(--paper); padding: 10px 12px; margin-bottom: 8px; border-radius: 2px; overflow-wrap: anywhere; } .other > div { min-width: 0; } .other .state { font-weight: 600; } .other .why { font-size: 14px; }
+
   .loose { padding: 4px 24px 12px; } .loose h3 { font-size: 16.5px; margin-bottom: 8px; }
   .loose.over-target { background: #ff8c6d; }
   .card { background: var(--paper); padding: 10px 12px; margin-bottom: 8px; cursor: grab; border-radius: 2px; overflow-wrap: anywhere; display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; } .card > div { min-width: 0; }

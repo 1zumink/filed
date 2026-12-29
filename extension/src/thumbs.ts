@@ -4,15 +4,18 @@ import { fromBase64 } from './messages';
 
 const cache = new Map<string, Promise<ImageBitmap | null>>();
 
-export const sideOf = (doc: DocumentView): Side => (doc.job?.result ? 'result' : 'original');
-export const versionOf = (doc: DocumentView, of: Side) => `${doc.id}:${of}:${of === 'result' ? doc.job?.result?.size : ''}`;
+/** Для картинки хватает этого: части собранного файла тоже подходят. */
+export type Pictured = Pick<DocumentView, 'id' | 'name' | 'kind' | 'job' | 'problem'>;
 
-export function bitmap(doc: DocumentView, of: Side): Promise<ImageBitmap | null> {
+export const sideOf = (doc: Pictured): Side => (doc.job?.result ? 'result' : 'original');
+export const versionOf = (doc: Pictured, of: Side) => `${doc.id}:${of}:${of === 'result' ? doc.job?.result?.size : ''}`;
+
+export function bitmap(doc: Pictured, of: Side, page = 1): Promise<ImageBitmap | null> {
   if (!doc.kind) return Promise.resolve(null);
-  const key = versionOf(doc, of);
+  const key = `${versionOf(doc, of)}:${page}`;
   let found = cache.get(key);
   if (!found) {
-    found = api.thumb(doc.id, of)
+    found = api.thumb(doc.id, of, page)
       .then((url) => createImageBitmap(new Blob([fromBase64(url.slice(url.indexOf(',') + 1))], { type: 'image/webp' })))
       .catch(() => { cache.delete(key); return null; });
     cache.set(key, found);
@@ -41,13 +44,15 @@ export class Thumb {
   readonly leaf = h('span', { className: 'paper leaf' });
   readonly el: HTMLButtonElement;
   private version = '';
+  private readonly page: number;
 
-  constructor(doc: DocumentView, open: (documentId: string) => void) {
-    this.el = h('button', { type: 'button', className: 'thumb', data: { thumb: doc.id, focus: `thumb-${doc.id}` }, onclick: () => open(doc.id) }, this.leaf);
+  constructor(doc: Pictured, open: (documentId: string) => void, page = 1) {
+    this.page = page;
+    this.el = h('button', { type: 'button', className: 'thumb', data: { ...(page === 1 ? { thumb: doc.id } : {}), focus: `thumb-${doc.id}-${page}` }, onclick: () => open(doc.id) }, this.leaf);
     this.update(doc);
   }
 
-  update(doc: DocumentView) {
+  update(doc: Pictured) {
     const of = sideOf(doc);
     const version = versionOf(doc, of);
     this.el.ariaLabel = `Посмотреть ${doc.name}`;
@@ -55,6 +60,6 @@ export class Thumb {
     this.el.classList.toggle('broken', !!doc.problem);
     if (version === this.version) return;
     this.version = version;
-    void bitmap(doc, of).then((image) => { if (image && this.version === version) drawInto(this.leaf, image, THUMB); });
+    void bitmap(doc, of, this.page).then((image) => { if (image && this.version === version) drawInto(this.leaf, image, THUMB); });
   }
 }

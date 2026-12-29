@@ -1,6 +1,7 @@
 import type { DocumentView, FieldView } from './client';
 import { h, Part } from './dom';
-import { rule, size } from './format';
+import { plural, rule, size } from './format';
+import { PageOrder, type PartView } from './pages';
 import type { InsertMark, Session } from './session';
 import { Thumb } from './thumbs';
 
@@ -15,7 +16,7 @@ export function mover(doc: DocumentView, fields: FieldView[], session: Session, 
   const select = h('select', { ariaLabel: `Куда положить ${doc.name}`, data: { focus: `move-${doc.id}` } },
     h('option', { value: '', textContent: doc.fieldKey ? 'Никуда, отложить' : 'Выбери поле' }), ...fields.map((f) => h('option', { value: f.key, textContent: f.label })));
   select.value = doc.fieldKey ?? '';
-  select.onchange = () => void session.move(doc.id, select.value || null);
+  select.onchange = () => void (select.value ? session.place(doc.id, select.value) : session.move(doc.id, null));
   return h('label', { className: 'move' }, label, select);
 }
 
@@ -51,31 +52,90 @@ export class Row {
   private expanded = false;
   private field!: FieldView;
   private readonly session: Session;
-  private readonly pick: (fieldKey: string) => void;
+  private readonly rest = new Part(h('div', { className: 'more rest', hidden: true }));
+  private readonly order = new PageOrder();
+  private readonly pick: (fieldKey: string, replace: boolean) => void;
   private readonly repaint: () => void;
   private readonly view: (documentId: string) => void;
 
-  constructor(session: Session, pick: (fieldKey: string) => void, view: (documentId: string) => void, repaint: () => void) {
+  constructor(session: Session, pick: (fieldKey: string, replace: boolean) => void, view: (documentId: string) => void, repaint: () => void) {
     this.session = session;
     this.pick = pick;
     this.view = view;
     this.repaint = repaint;
     this.sheet.append(h('div', { className: 'hole' }));
-    this.el.append(this.sheet, this.text.el, this.more.el);
-    dropTarget(this.el, (id) => void session.move(id, this.field.key), (files) => void session.add(files, this.field.key));
+    this.el.append(this.sheet, this.text.el, this.rest.el, this.more.el);
+    dropTarget(this.el, (id) => void session.place(id, this.field.key), (files) => void session.add(files, this.field.key));
   }
 
-  update(field: FieldView, doc: DocumentView | undefined, fields: FieldView[], mark: InsertMark | undefined, started: boolean, animate: boolean) {
+  /** broken: файлы, которые метили в это поле, но не читаются. */
+  update(field: FieldView, docs: DocumentView[], broken: DocumentView[], fields: FieldView[], mark: InsertMark | undefined, started: boolean, animate: boolean) {
     this.field = field;
+    const doc = field.ask ? undefined : docs[0];
     this.el.classList.toggle('unknown', field.maxBytes === null);
     this.el.dataset.field = field.key;
-    this.el.dataset.status = doc?.job?.status ?? 'empty';
+    this.el.dataset.status = field.ask ? 'ask' : docs.length > 1 ? (field.ready ? 'done' : docs.find((d) => d.job?.status !== 'done')?.job?.status ?? 'queued') : doc?.job?.status ?? 'empty';
     this.place(doc, animate);
     if (!doc) this.expanded = false;
-    this.text.update([field, doc, mark, started, this.expanded], () => this.lines(field, doc, mark, started));
+    this.text.update([field, doc, docs.length, broken, mark, started, this.expanded], () => this.lines(field, doc, docs, broken, mark, started));
+
+    const parts: PartView[] = docs.length > 1 ? docs : doc?.parts ?? [];
+    this.order.sync(parts, docs.length > 1 ? null : doc?.layout ?? null);
+    const again = () => this.repaint();
+    this.rest.el.hidden = docs.length < 2;
+    this.rest.update([field, docs, this.order.order], () => (field.ask ? this.question(field, docs, again) : docs.slice(1).map((d) => this.other(d))));
+
     this.more.el.hidden = !this.expanded;
     this.more.el.id = `more-${field.key}`;
-    if (this.expanded && doc) this.more.update([doc, fields.map((f) => f.key)], () => this.details(doc, fields));
+    if (this.expanded && doc) this.more.update([doc, docs, fields.map((f) => f.key), this.order.order], () => this.details(field, doc, docs, parts, fields, again));
+    else this.more.update(null, () => []);
+  }
+
+  // ---------- несколько файлов ----------
+
+  /** Файлов несколько, и решает человек. */
+  private question(field: FieldView, docs: DocumentView[], again: () => void) {
+    const { session } = this;
+    const pdf = !field.formats || field.formats.includes('pdf');
+    const only = h('ul', { className: 'choice' }, ...docs.map((d) => h('li', {},
+      !pdf && new Thumb(d, this.view).el,
+      h('span', {}, h('b', {}, d.name), `, ${size(d.size)}`),
+      h('button', { className: 'link', textContent: pdf ? 'Только этот' : 'Взять эту', ariaLabel: `${pdf ? 'Оставить только' : 'Взять'} ${d.name}`, data: { act: 'only', focus: `only-${d.id}` }, onclick: () => void session.move(d.id, field.key) }),
+      h('button', { className: 'link', textContent: 'Убрать', ariaLabel: `Убрать ${d.name} из поля`, data: { focus: `out-${d.id}` }, onclick: () => void session.move(d.id, null) }))));
+    return [
+      pdf ? this.order.view(docs, this.view, again) : h('p', { className: 'say' }, field.multiple
+        ? 'PDF сюда нельзя, а несколько снимков в одну картинку не склеить. Можно вставить их отдельно.'
+        : 'Поле берёт только одну картинку, склеить в неё несколько нельзя. Выбери одну.'),
+      pdf && this.unsign(docs),
+      h('div', { className: 'ways' },
+        pdf && this.joinButton(field, docs, 'Собрать в один PDF'),
+        field.multiple && h('button', { className: pdf ? 'link' : 'small', textContent: 'Вставить отдельно', data: { act: 'separate', focus: `separate-${field.key}` }, onclick: () => void session.separate(field.key) })),
+      only,
+    ];
+  }
+
+  private unsign(parts: PartView[]) {
+    const signed = parts.filter((p) => p.signed).map((p) => `«${p.name}»`);
+    return signed.length > 0 && h('p', { className: 'say warn' }, `В ${signed.length > 1 ? 'файлах' : 'файле'} ${signed.join(', ')} электронная подпись. После склейки она станет недействительной.`);
+  }
+
+  private joinButton(field: FieldView, parts: PartView[], text: string) {
+    const signed = parts.some((p) => p.signed);
+    return h('button', { className: 'small', textContent: signed ? `${text} без подписи` : text, data: { act: 'join', focus: `join-${field.key}` },
+      onclick: () => void this.session.join(field.key, this.order.order, signed) });
+  }
+
+  /** Второй и следующие файлы поля, которые вставляются отдельно. */
+  private other(doc: DocumentView) {
+    const failed = doc.job?.status === 'failed' ? doc.job.problem : null;
+    return h('div', { className: 'other', data: { other: doc.name } }, new Thumb(doc, this.view).el, h('div', {},
+      h('b', {}, doc.name),
+      h('p', { className: 'state' }, failed ? h('span', { className: 'tag' }, 'Не вышло') : stateOf(doc)),
+      failed && h('p', { className: 'why' }, `${failed.text}.`),
+      h('div', { className: 'acts' },
+        failed?.code === 'signed' && h('button', { className: 'link', textContent: 'Ужать без подписи', onclick: () => void this.session.retry(doc.id, true) }),
+        failed && RETRY.has(failed.code) && h('button', { className: 'link', textContent: 'Повторить', onclick: () => void this.session.retry(doc.id) }),
+        h('button', { className: 'link', textContent: 'Убрать', data: { focus: `out-${doc.id}` }, onclick: () => void this.session.move(doc.id, null) }))));
   }
 
   // ---------- лист и дырка ----------
@@ -141,7 +201,7 @@ export class Row {
 
   // ---------- слова ----------
 
-  private lines(f: FieldView, doc: DocumentView | undefined, mark: InsertMark | undefined, started: boolean) {
+  private lines(f: FieldView, doc: DocumentView | undefined, docs: DocumentView[], broken: DocumentView[], mark: InsertMark | undefined, started: boolean) {
     const { session } = this;
     const job = doc?.job;
     const failed = job?.status === 'failed' ? job.problem : null;
@@ -149,27 +209,32 @@ export class Row {
     const head = [h('h3', {}, f.label), h('p', { className: 'rule' }, rule(f.formats, f.maxBytes))];
     const ask = f.maxBytes === null && f.source === 'unknown' && this.askLimit(f);
 
+    const lost = broken.length > 0 && h('p', { className: 'why', data: { broken: '' } }, `${broken.map((d) => `«${d.name}»`).join(', ')} не читается, остальные в порядке`);
+    if (f.ask) {
+      return [...head, ask, h('p', { className: 'state' }, h('span', { className: 'tag' }, `${docs.length} ${plural(docs.length, 'файл', 'файла', 'файлов')}, реши, как быть`)), lost,
+        h('div', { className: 'acts' }, act('Ещё файл', () => this.pick(f.key, false), 'pick'))];
+    }
     if (!doc) {
-      return [...head, ask, h('p', { className: 'state' }, started && h('span', { className: 'tag' }, 'Не хватает')),
-        h('div', { className: 'acts' }, act('Добавить файл', () => this.pick(f.key), 'pick'))];
+      return [...head, ask, lost, h('p', { className: 'state' }, started && h('span', { className: 'tag' }, 'Не хватает')),
+        h('div', { className: 'acts' }, act('Добавить файл', () => this.pick(f.key, false), 'pick'))];
     }
     const state = failed ? h('span', { className: 'tag' }, failed.code === 'unreadable' ? 'Не влезает' : failed.code === 'signed' ? 'Нужно решить' : 'Не вышло')
-      : job?.result ? (job.outcome === 'as_is' ? `${size(doc.size)}, уже подходит` : `${size(doc.size)} → ${size(job.result.size)}${job.result.kind === doc.kind ? '' : `, ${job.result.kind.toUpperCase()}`}`)
-      : job?.status === 'queued' ? (job.problem ? `Пробую ещё раз, попытка ${job.attempts + 1}` : `${size(doc.size)}, ждёт очереди`)
-      : job?.steps.at(-1) ?? `Ужимаю ${size(doc.size)}`;
+      : stateOf(doc);
     return [
       ...head, ask,
-      h('p', { className: 'state' }, state),
+      docs.length > 1 && h('p', { className: 'rule' }, `${docs.length} ${plural(docs.length, 'файл', 'файла', 'файлов')}, каждый отдельно. Первый: ${doc.name}`),
+      h('p', { className: 'state' }, state), lost,
       failed && h('p', { className: 'why' }, `${failed.text}.`),
       mark && h('p', { className: 'why', data: { insert: mark.status } },
         mark.status === 'inserted' ? 'Стоит в форме' : mark.status === 'taken' ? 'Сайт забрал файл себе' : `Не вставилось: ${mark.reason}. Скачай и приложи сам`),
       h('div', { className: 'acts' },
         failed?.code === 'signed' && act('Ужать без подписи', () => void session.retry(doc.id, true), 'unsign'),
         failed && RETRY.has(failed.code) && act('Повторить', () => void session.retry(doc.id), 'retry'),
-        failed && act('Другой файл', () => this.pick(f.key), 'pick'),
+        failed && act('Другой файл', () => this.pick(f.key, true), 'pick'),
         mark?.status === 'failed' && act('Скачать', () => void session.download(doc.id), 'save'),
         h('button', { className: 'link', textContent: this.expanded ? 'Скрыть' : 'Подробнее', ariaExpanded: String(this.expanded), ariaLabel: `Подробнее о файле ${doc.name}`,
-          onclick: () => { this.expanded = !this.expanded; this.repaint(); }, data: { focus: `more-${f.key}`, act: 'more' } })),
+          onclick: () => { this.expanded = !this.expanded; this.repaint(); }, data: { focus: `more-${f.key}`, act: 'more' } }),
+        !failed && act('Ещё файл', () => this.pick(f.key, false), 'pick')),
     ];
   }
 
@@ -180,14 +245,30 @@ export class Row {
       h('button', { type: 'button', className: 'link', textContent: 'Лимита нет', onclick: () => void this.session.limit(f.key, null) }));
   }
 
-  private details(doc: DocumentView, fields: FieldView[]) {
+  private details(field: FieldView, doc: DocumentView, docs: DocumentView[], parts: PartView[], fields: FieldView[], again: () => void) {
     const result = doc.job?.result;
+    const joinable = parts.length > 1 && (!field.formats || field.formats.includes('pdf'));
     return [
       h('p', { className: 'steps' }, h('b', {}, doc.name), ...(doc.job?.steps ?? []).flatMap((s) => [h('br'), s])),
+      joinable && this.order.view(parts, doc.parts ? () => this.view(doc.id) : this.view, again),
+      joinable && docs.length > 1 && this.unsign(parts),
+      joinable && (docs.length > 1 || this.order.changed) && h('div', { className: 'ways' }, this.joinButton(field, parts, docs.length > 1 ? 'Собрать в один PDF' : 'Собрать в новом порядке')),
       mover(doc, fields, this.session, 'Переложить'),
       h('div', { className: 'acts' },
         result && h('button', { className: 'link', textContent: 'Скачать', onclick: () => void this.session.download(doc.id) }),
+        doc.parts && h('button', { className: 'link', textContent: 'Разобрать на файлы', data: { act: 'split' }, onclick: () => void this.session.split(doc.id) }),
         h('button', { className: 'link', textContent: 'Убрать из комплекта', onclick: () => void this.session.remove(doc.id) })),
     ];
   }
+}
+
+function stateOf(doc: DocumentView): string {
+  const { job } = doc;
+  const from = doc.parts ? `${doc.parts.length} ${plural(doc.parts.length, 'файл', 'файла', 'файлов')}, ${size(doc.size)}` : size(doc.size);
+  if (job?.result) {
+    if (job.outcome === 'as_is' && !doc.parts) return `${from}, уже подходит`;
+    return `${from} → ${size(job.result.size)}${job.result.kind === doc.kind && !doc.parts ? '' : `, ${job.result.kind.toUpperCase()}`}`;
+  }
+  if (job?.status === 'queued') return job.problem ? `Пробую ещё раз, попытка ${job.attempts + 1}` : `${from}, ждёт очереди`;
+  return job?.steps.at(-1) ?? `Ужимаю ${size(doc.size)}`;
 }

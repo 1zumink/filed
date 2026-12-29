@@ -40,8 +40,17 @@ const portrait = `<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="2
   <circle cx="127" cy="172" r="5" fill="#222"/><circle cx="173" cy="172" r="5" fill="#222"/><path d="M130 210q20 14 40 0" stroke="#a35f4c" stroke-width="4" fill="none"/>
 </svg>`;
 
+/** Паспорт двумя снимками: пример для склейки. */
+export async function makePair(dir) {
+  await mkdir(dir, { recursive: true });
+  const page = async (name, title, lines) => writeFile(`${dir}/${name}`, await (await scan(2400, 1700, title, lines, 30)).jpeg({ quality: 95 }).toBuffer());
+  await page('паспорт_1.jpg', 'Паспорт, разворот с фотографией', ['Фамилия: Образцова', 'Имя: Варвара', 'Место рождения: г. Заозёрск', 'Страница 1']);
+  await page('паспорт_2.jpg', 'Паспорт, место жительства', ['Зарегистрирована: г. Заозёрск', 'Улица Вымышленная, дом 0', 'Страница 2']);
+}
+
 export async function makeSamples(dir) {
   await mkdir(dir, { recursive: true });
+  await makePair(`${dir}/паспорт из двух картинок`);
   const noise = await sharp({ create: { width: 1500, height: 2000, channels: 3, noise: { type: 'gaussian', mean: 128, sigma: 8 }, background: '#808080' } }).png().toBuffer();
   const files = {
     'фото 3x4.png': sharp(Buffer.from(portrait)).composite([{ input: noise, blend: 'soft-light' }]).removeAlpha().png().toBuffer(),

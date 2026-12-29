@@ -64,6 +64,32 @@ export function meaningful(name: string): string[] {
   return [...new Set(tokens(base).filter((t) => t.length >= 4 && !/^\d+$/.test(t) && !STOP.has(t)))];
 }
 
+/** «паспорт_1», «паспорт стр 2», «паспорт (3)»: один документ по кускам. Длинные числа это годы и номера, а не страницы. */
+export function pageMark(name: string): { base: string; page: number | null; copy: boolean } {
+  const text = name.replace(/\.[^.]+$/, '').toLowerCase().replaceAll('ё', 'е').trim();
+  const found = /^(.*?\D)[\s_.,-]*(?:(?:стр|страница|лист|часть|page|part|p)[\s_.-]*)?(\(\d{1,2}\)|\d{1,2})$/.exec(text);
+  const normal = (s: string) => tokens(s).join(' ');
+  if (!found) return { base: normal(text), page: null, copy: false };
+  const base = found[1]!.replace(/[\s_.,-]+(?:стр|страница|лист|часть|page|part|p)[\s_.-]*$/, '');
+  return { base: normal(base), page: Number(found[2]!.replace(/\D/g, '')), copy: found[2]!.startsWith('(') };
+}
+
+/** Похожие файлы по порядку страниц. «IMG_1» и «скан_2» не считаем: такие имена у всего подряд. */
+export function alike<T extends { id: string; name: string }>(files: T[]): T[][] {
+  const groups = new Map<string, { file: T; page: number | null; copy: boolean }[]>();
+  for (const file of files) {
+    const { base, page, copy } = pageMark(file.name);
+    if (!tokens(base).some((t) => t.length >= 3 && !/^\d+$/.test(t) && !STOP.has(t))) continue;
+    groups.set(base, [...(groups.get(base) ?? []), { file, page, copy }]);
+  }
+  return [...groups.values()].filter((group) => {
+    const pages = group.map((g) => g.page);
+    if (group.length < 2 || new Set(pages).size !== pages.length) return false;
+    // «паспорт» и «паспорт_2» это страницы, а «паспорт» и «паспорт (1)» скорее повторная загрузка.
+    return !pages.includes(null) || (!pages.includes(1) && !group.some((g) => g.copy));
+  }).map((group) => group.sort((a, b) => (a.page ?? 1) - (b.page ?? 1)).map((g) => g.file));
+}
+
 function concepts(text: string): Map<string, number> {
   const found: string[] = [];
   for (const token of tokens(text)) {

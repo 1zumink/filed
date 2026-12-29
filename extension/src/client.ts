@@ -25,7 +25,7 @@ async function send<T>(request: Request): Promise<T> {
 
 const get = <T>(path: string) => send<T>({ type: 'api', method: 'GET', path });
 const post = <T = SetView>(path: string, body?: unknown) => send<T>({ type: 'api', method: 'POST', path, body });
-const plain = (fields: FileField[]) => fields.map(({ key, label, accept, text }) => ({ key, label, accept, text }));
+const plain = (fields: FileField[]) => fields.map(({ key, label, accept, text, multiple }) => ({ key, label, accept, text, multiple }));
 const MIME = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' };
 
 /** alive() = false: человек уже листает дальше, остаток не нужен. */
@@ -61,6 +61,10 @@ export const api = {
   syncFields: (id: string, fields: FileField[]) => post(`/api/sets/${id}/fields`, { fields: plain(fields) }),
   arrange: (id: string) => post(`/api/sets/${id}/arrange`),
   move: (documentId: string, fieldKey: string | null) => post(`/api/documents/${documentId}/move`, { fieldKey }),
+  place: (id: string, fieldKey: string, documentIds: string[]) => post(`/api/sets/${id}/place`, { fieldKey, documentIds }),
+  join: (id: string, fieldKey: string, pages: { id: string; page: number }[], allowUnsign: boolean) => post(`/api/sets/${id}/join`, { fieldKey, pages, allowUnsign }),
+  separate: (id: string, fieldKey: string) => post(`/api/sets/${id}/separate`, { fieldKey }),
+  split: (documentId: string) => post(`/api/documents/${documentId}/split`),
   retry: (documentId: string, allowUnsign = false) => post(`/api/documents/${documentId}/retry`, { allowUnsign }),
   limit: (id: string, key: string, maxBytes: number | null) => post(`/api/sets/${id}/limit`, { key, maxBytes }),
   save: (id: string, name: string) => post(`/api/sets/${id}/save`, { name }),
@@ -70,7 +74,7 @@ export const api = {
   removeEverything: () => send<unknown>({ type: 'api', method: 'DELETE', path: '/api/everything' }),
   openSets: () => send<unknown>({ type: 'open-sets' }),
   removeSet: (id: string) => send<unknown>({ type: 'api', method: 'DELETE', path: `/api/sets/${id}` }),
-  thumb: (documentId: string, of: 'original' | 'result') => send<string>({ type: 'thumb', path: `/api/documents/${documentId}/thumb/${of}` }),
+  thumb: (documentId: string, of: Side, page = 1) => send<string>({ type: 'thumb', path: `/api/documents/${documentId}/thumb/${of}${page > 1 ? `?page=${page}` : ''}` }),
 
   async upload(setId: string, file: File): Promise<{ id: string }> {
     const id = crypto.randomUUID();

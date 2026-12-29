@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import Fastify, { type FastifyInstance } from 'fastify';
 import fastifyStatic from '@fastify/static';
@@ -7,6 +7,7 @@ import sharp from 'sharp';
 import type { Config } from './config.ts';
 import type { Db } from './db.ts';
 import { MIME } from './core/kinds.ts';
+import type { PageRef } from './process/merge.ts';
 import { renderPage } from './process/pdf.ts';
 import { Queue, type Handler } from './queue.ts';
 import { HttpError, Sets, type FieldInput } from './sets.ts';
@@ -18,7 +19,7 @@ const body = (properties: Record<string, unknown>, required = Object.keys(proper
 
 const fieldList = {
   type: 'array', minItems: 1, maxItems: 60,
-  items: body({ key: { type: 'string', minLength: 1, maxLength: 300 }, label: text(300), accept: text(500), text: text(1000) }),
+  items: body({ key: { type: 'string', minLength: 1, maxLength: 300 }, label: text(300), accept: text(500), text: text(1000), multiple: { type: 'boolean' } }, ['key', 'label', 'accept', 'text']),
 };
 
 function uniqueKeys(fields: FieldInput[]) {
@@ -107,6 +108,25 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
     schema: { params: id, body: body({ from: { type: 'string', format: 'uuid' } }) },
   }, async (r) => sets.reuse(r.params.id, r.body.from));
 
+  const inField = { fieldKey: { type: 'string', maxLength: 300 } };
+  const uuid = { type: 'string', format: 'uuid' };
+  app.post<{ Params: { id: string }; Body: { fieldKey: string; documentIds: string[] } }>('/api/sets/:id/place', {
+    schema: { params: id, body: body({ ...inField, documentIds: { type: 'array', minItems: 1, maxItems: 50, items: uuid } }) },
+  }, async (r) => sets.place(r.params.id, r.body.fieldKey, r.body.documentIds));
+
+  app.post<{ Params: { id: string }; Body: { fieldKey: string; pages: PageRef[]; allowUnsign: boolean } }>('/api/sets/:id/join', {
+    schema: {
+      params: id,
+      body: body({ ...inField, allowUnsign: { type: 'boolean' }, pages: { type: 'array', minItems: 2, maxItems: 2000, items: body({ id: uuid, page: { type: 'integer', minimum: 1 } }) } }),
+    },
+  }, async (r) => sets.join(r.params.id, r.body.fieldKey, r.body.pages, r.body.allowUnsign));
+
+  app.post<{ Params: { id: string }; Body: { fieldKey: string } }>('/api/sets/:id/separate', {
+    schema: { params: id, body: body(inField) },
+  }, async (r) => sets.separate(r.params.id, r.body.fieldKey));
+
+  app.post<{ Params: { id: string } }>('/api/documents/:id/split', { schema: { params: id } }, async (r) => sets.split(r.params.id));
+
   app.post<{ Params: { id: string }; Body: { fieldKey: string | null } }>('/api/documents/:id/move', {
     schema: { params: id, body: body({ fieldKey: { type: ['string', 'null'], maxLength: 300 } }) },
   }, async (r) => sets.move(r.params.id, r.body.fieldKey));
@@ -151,8 +171,16 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
     return reply.header('x-total', png.length).type('application/octet-stream').send(png.subarray(r.query.from, r.query.from + r.query.length));
   });
 
-  app.get<{ Params: { id: string; of: 'original' | 'result' } }>('/api/documents/:id/thumb/:of', { schema: { params: which } }, async (r, reply) => {
+  app.get<{ Params: { id: string; of: 'original' | 'result' }; Querystring: { page: number } }>('/api/documents/:id/thumb/:of', {
+    schema: { params: which, querystring: { type: 'object', properties: { page: { type: 'integer', minimum: 1, maximum: 5000, default: 1 } } } },
+  }, async (r, reply) => {
     const { path, kind } = sets.filePath(r.params.id, r.params.of);
+    if (r.query.page > 1) {
+      // Нужна, пока человек расставляет страницы, поэтому живёт только в памяти.
+      const page = kind === 'pdf' ? await sets.viewer.page(path, r.query.page, 60).catch(() => null) : null;
+      if (!page) throw new HttpError(404, 'Превью не получилось');
+      return reply.type(MIME.webp).send(await sharp(page).webp({ quality: 80 }).toBuffer());
+    }
     const cached = `${path}.webp`;
     let thumb = await readFile(cached).catch(() => null);
     if (!thumb) {
@@ -163,7 +191,9 @@ export async function buildApp(config: Config, db: Db, options: { handler?: Hand
       } catch {
         throw new HttpError(404, 'Превью не получилось');
       }
-      await writeFile(cached, thumb, { mode: 0o600 });
+      await writeFile(cached, thumb, { mode: 0o600 }).catch(() => {});
+      // Пока рисовали, документ могли удалить: его миниатюра тоже не должна остаться.
+      await stat(path).catch(() => rm(cached, { force: true }));
     }
     return reply.type(MIME.webp).send(thumb);
   });

@@ -3,7 +3,7 @@ import { h, Part } from './dom';
 import { loadFont } from './fonts';
 import { plural, size } from './format';
 import { draggable, dropTarget, mover, Row } from './row';
-import type { Session, State } from './session';
+import { docsOf, stampOf, type Session, type State } from './session';
 import { PANEL_CSS } from './style';
 import { Thumb } from './thumbs';
 import { VIEWER_CSS, ViewerWindow, type Viewed } from './viewer';
@@ -19,7 +19,7 @@ export class Panel {
   private naming = false;
   /** Первую отрисовку готового комплекта не анимируем: человек этого уже не ждёт. */
   private seen: string | null = null;
-  private pickFor: string | null = null;
+  private pickFor: { key: string; replace: boolean } | null = null;
 
   private readonly viewer = new ViewerWindow({
     thumb: (id) => this.panel.querySelector<HTMLElement>(`[data-thumb="${id}"]`),
@@ -51,7 +51,7 @@ export class Panel {
     this.input.onchange = () => {
       const chosen = [...(this.input.files ?? [])];
       this.input.value = '';
-      void session.add(chosen, this.pickFor);
+      void session.add(chosen, this.pickFor?.key, this.pickFor?.replace);
       this.pickFor = null;
     };
     this.panel.addEventListener('keydown', (e) => {
@@ -76,9 +76,9 @@ export class Panel {
     this.root.querySelector<HTMLElement>(open ? '.close' : '.launcher')?.focus({ preventScroll: true });
   }
 
-  private pick(fieldKey: string | null) {
-    this.pickFor = fieldKey;
-    this.input.multiple = fieldKey === null;
+  private pick(fieldKey: string | null, replace = false) {
+    this.pickFor = fieldKey === null ? null : { key: fieldKey, replace };
+    this.input.multiple = !replace;
     this.input.click();
   }
 
@@ -115,13 +115,14 @@ export class Panel {
     for (const field of set.fields) {
       let row = this.rows.get(field.key);
       if (!row) {
-        row = new Row(this.session, (key) => this.pick(key), this.view, () => this.render(this.session.state));
+        row = new Row(this.session, (key, replace) => this.pick(key, replace), this.view, () => this.render(this.session.state));
         this.rows.set(field.key, row);
         this.list.append(row.el);
       }
-      const doc = set.documents.find((d) => d.id === field.documentId);
+      const docs = docsOf(set, field);
+      const broken = set.documents.filter((d) => d.problem && d.suggestion === field.key);
       const mark = state.inserts[field.key];
-      row.update(field, doc, set.fields, mark && doc && mark.stamp === stampOf(doc) ? mark : undefined, set.documents.length > 0 && !state.busy, animate);
+      row.update(field, docs, broken, set.fields, mark && docs.length && mark.stamp === stampOf(docs) ? mark : undefined, set.documents.length > 0 && !state.busy, animate);
     }
   }
 
@@ -143,10 +144,11 @@ export class Panel {
   }
 
   private lacking(set: SetView): string | undefined {
-    const stuck = set.fields.filter((f) => set.documents.find((d) => d.id === f.documentId)?.job?.status === 'failed').map((f) => f.label);
+    const stuck = set.fields.filter((f) => docsOf(set, f).some((d) => d.job?.status === 'failed')).map((f) => f.label);
+    const ask = set.fields.filter((f) => f.ask).map((f) => f.label);
     const n = set.missing.length;
     const say = (title: string, list: string[]) => list.length > 0 && `${title}: ${list.length > 2 ? `${list.length} ${plural(list.length, 'документ', 'документа', 'документов')}` : list.join(', ')}`;
-    return [say('Застряло', stuck), n > 0 && say('Не хватает', set.missing)].filter(Boolean).join('. ') || undefined;
+    return [say('Реши, как быть', ask), say('Застряло', stuck), n > 0 && say('Не хватает', set.missing)].filter(Boolean).join('. ') || undefined;
   }
 
   private renderNotice({ error, offline }: State) {
@@ -164,16 +166,16 @@ export class Panel {
       why && h('p', { className: 'hint' }, why),
       !doc.problem && mover(doc, fields, this.session, 'Куда'),
       h('div', { className: 'acts' },
-        hint && !doc.problem && h('button', { className: 'link', textContent: 'Да, туда', onclick: () => void this.session.move(doc.id, hint.key) }),
+        hint && !doc.problem && h('button', { className: 'link', textContent: 'Да, туда', onclick: () => void this.session.place(doc.id, hint.key) }),
         h('button', { className: 'link', textContent: 'Убрать', onclick: () => void this.session.remove(doc.id) }))));
     if (!doc.problem) draggable(el, doc);
     return el;
   }
 
   private placed({ set, inserts }: State): number {
-    return (set?.documents ?? []).filter((d) => {
-      const mark = d.fieldKey ? inserts[d.fieldKey] : undefined;
-      return mark?.stamp === stampOf(d) && mark.status !== 'failed';
+    return (set?.fields ?? []).filter((f) => {
+      const mark = inserts[f.key];
+      return f.ready && mark?.stamp === stampOf(docsOf(set!, f)) && mark.status !== 'failed';
     }).length;
   }
 
@@ -187,12 +189,12 @@ export class Panel {
     const repaint = () => this.render(this.session.state);
     const placed = this.placed(state);
     const again = placed > 0 && placed === set.ready;
-    this.foot.update([again, set.id, set.ready, set.working, set.name, has, blocked, this.naming], () => {
+    this.foot.update([again, set.id, set.ready, set.readyFiles, set.working, set.name, has, blocked, this.naming], () => {
       if (!has) return [h('button', { className: 'main', textContent: 'Выбрать файлы', disabled: blocked, onclick: () => this.pick(null), data: { focus: 'pick' } }),
         h('div', { className: 'side' }, h('button', { className: 'link', textContent: 'Мои комплекты', onclick: () => this.session.openSets() }))];
       const name = h('input', { type: 'text', value: document.title.slice(0, 60), maxLength: 120, ariaLabel: 'Название комплекта', data: { focus: 'name' } });
       return [
-        h('button', { className: 'main', textContent: again ? 'Вставить ещё раз' : all ? 'Вставить всё' : `Вставить ${set.ready} ${files(set.ready)}`, disabled: blocked || set.working || !set.ready, onclick: () => void this.session.insertAll(), data: { act: 'insert', focus: 'insert' } }),
+        h('button', { className: 'main', textContent: again ? 'Вставить ещё раз' : !set.readyFiles ? 'Пока вставлять нечего' : all ? 'Вставить всё' : `Вставить ${set.readyFiles} ${files(set.readyFiles)}`, disabled: blocked || set.working || !set.readyFiles, onclick: () => void this.session.insertAll(), data: { act: 'insert', focus: 'insert' } }),
         this.naming && !set.saved && h('form', { onsubmit: (e: Event) => { e.preventDefault(); this.naming = false; void this.session.save(name.value.trim() || 'Комплект'); } }, name, h('button', { className: 'small', textContent: 'Сохранить', data: { act: 'save' } })),
         this.naming && !set.saved && h('p', { className: 'fine' }, 'Оригиналы останутся на этом компьютере, пока ты их не удалишь.'),
         h('div', { className: 'side' },
@@ -205,13 +207,11 @@ export class Panel {
   }
 }
 
-export const stampOf = (doc: DocumentView) => `${doc.id}:${doc.job?.result?.size ?? ''}`;
-
 /** Порядок просмотра как в панели: сначала поля сверху вниз, потом неразложенные и лишние. */
 function ordered(set: SetView | null): Viewed[] {
   if (!set) return [];
   const label = (d: DocumentView) => set.fields.find((f) => f.key === d.fieldKey)?.label ?? null;
-  const placed = set.fields.map((f) => set.documents.find((d) => d.id === f.documentId)).filter((d) => !!d);
+  const placed = set.fields.flatMap((f) => docsOf(set, f));
   const rest = set.documents.filter((d) => !d.fieldKey);
   return [...placed, ...rest.filter((d) => !d.surplus), ...rest.filter((d) => d.surplus)].map((doc) => ({ doc, field: label(doc) }));
 }
