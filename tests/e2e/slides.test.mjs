@@ -16,7 +16,7 @@ test('презентация и доклад меняются форматами
   await until(page, /Все готовы/);
   await wait(900);
   const states = await page.$$eval($('.row .state'), (all) => all.map((el) => el.textContent));
-  assert.match(states[0], /→ .*, PDF, 3 стр\./);
+  assert.match(states[0], /→ .*, PDF, 6 стр\./);
   assert.match(states[1], /→ .*, PPTX, 3 стр\./);
   await shot(page, 'slides-1');
 

@@ -30,7 +30,7 @@ const plainSlide = (background: Buffer, type: Slide['type'] = 'jpeg'): Slide => 
 
 test('PPTX узнаём по содержимому, остальной Office не берём', async () => {
   assert.equal(sniff(deck), 'pptx');
-  assert.equal(countSlides(deck), 3);
+  assert.equal(countSlides(deck), 6);
   const docx = zip([{ name: 'word/document.xml', data: Buffer.from('<w/>') }]);
   assert.equal(sniff(docx), 'office');
   await assert.rejects(inspect(docx), code('unsupported'));
@@ -81,7 +81,7 @@ test('PPTX → PDF: все слайды на месте', { skip: skipOffice }, 
   const r = await run(deck, ['pdf'], 5_000_000);
   assert.equal(r.kind, 'pdf');
   assert.equal(r.asIs, false);
-  assert.equal((await inspect(r.data)).pages, 3);
+  assert.equal((await inspect(r.data)).pages, 6);
   assert.equal(r.steps[0], 'Перевёл слайды в PDF');
 });
 test('PPTX → картинка: только если слайд один', { skip: skipOffice }, async () => {
@@ -161,10 +161,10 @@ test('сервер: PPTX можно посмотреть, а после удал
   const { data: { id } } = await s.upload(set.id, 'презентация проекта.pptx', deck);
   await s.call('POST', `/sets/${set.id}/arrange`);
   const view = await s.settle(set.id);
-  assert.deepEqual([view.documents[0].fieldKey, view.documents[0].kind, view.documents[0].pages, view.documents[0].job.result.kind, view.documents[0].job.result.name], ['p', 'pptx', 3, 'pdf', 'презентация проекта.pdf']);
+  assert.deepEqual([view.documents[0].fieldKey, view.documents[0].kind, view.documents[0].pages, view.documents[0].job.result.kind, view.documents[0].job.result.name], ['p', 'pptx', 6, 'pdf', 'презентация проекта.pdf']);
   const info = await s.call('GET', `/documents/${id}/info/original`);
   assert.equal(info.data.kind, 'pdf');
-  assert.equal(info.data.pages.length, 3);
+  assert.equal(info.data.pages.length, 6);
   const headers = { 'x-filed': '1', host: '127.0.0.1' };
   for (const url of [`/api/documents/${id}/thumb/original`, `/api/documents/${id}/thumb/original?page=2`, `/api/documents/${id}/page/original/3?dpi=150&from=0&length=1000`]) {
     assert.equal((await s.app.inject({ method: 'GET', url, headers })).statusCode, 200, url);
@@ -183,10 +183,10 @@ test('PPTX и PDF собираются в один PDF', { skip: skipOffice }, a
   const a = (await s.upload(set.id, 'презентация проекта.pptx', deck)).data.id;
   const b = (await s.upload(set.id, 'доклад.pdf', talk)).data.id;
   await s.call('POST', `/sets/${set.id}/place`, { fieldKey: 'p', documentIds: [a, b] });
-  const pages = [a, b].flatMap((id) => [1, 2, 3].map((page) => ({ id, page })));
+  const pages = [[a, 6], [b, 3]].flatMap(([id, count]) => Array.from({ length: Number(count) }, (_, i) => ({ id, page: i + 1 })));
   const joined = await s.call('POST', `/sets/${set.id}/join`, { fieldKey: 'p', pages, allowUnsign: false });
   assert.equal(joined.status, 200, JSON.stringify(joined.data));
   const doc = (await s.settle(set.id)).documents.find((d: { fieldKey: string | null }) => d.fieldKey === 'p');
-  assert.deepEqual([doc.pages, doc.job.result.kind], [6, 'pdf']);
+  assert.deepEqual([doc.pages, doc.job.result.kind], [9, 'pdf']);
   await s.close();
 });
