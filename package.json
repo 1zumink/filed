@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "samples": "node scripts/samples.mjs",
     "start": "node scripts/build.mjs && node server/src/main.ts",
     "check": "tsc --noEmit",
     "test": "node --test --test-timeout=120000 \"tests/unit/*.test.ts\"",
