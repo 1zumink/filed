@@ -4,7 +4,7 @@
 
 Кидаешь пачку документов, и Filed раскладывает их по полям формы, ужимает каждый под требования поля и говорит, чего не хватает. Это расширение для Chrome и сервер на твоём компьютере: документы никуда не уходят, форму отправляет человек.
 
-**[Видео, 2,5 минуты](https://kinescope.io/52Q4gkEJSWPczAyWa3NpJQ)** · **[Скачать расширение](https://github.com/1zumink/filed/raw/main/release/filed-extension.zip)** · **[Как запустить](#как-запустить)**
+**[Видео, 2,5 минуты](https://kinescope.io/qAgjQ1VFASqzjDAGinzU16)** · **[Скачать расширение](https://github.com/1zumink/filed/raw/main/release/filed-extension.zip)** · **[Как запустить](#как-запустить)**
 
 ## 1. Проблема и выбор идеи
 
